@@ -48,8 +48,16 @@
     const s = App.state.settings;
     return h("div.brand",
       h("div.brand-logo", s.has_logo ? h("img", { src: "/api/branding/logo?" + Date.now(), alt: "" }) : icon("flask-conical")),
-      h("div.grow", h("div.brand-name.ellipsis", App.loc(s, "lab_name")), h("div.brand-sub", t("app.subtitle"))));
+      h("div.grow", { style: { minWidth: 0 } }, h("div.brand-name.ellipsis", App.loc(s, "lab_name")), h("div.brand-sub", t("app.subtitle"))),
+      h("button.collapse-btn", { type: "button", title: t("app.collapse_nav"), onclick: () => App.toggleNav() }, icon("chevron-left", "sm")));
   }
+  // بچووککردنەوەی لاتەنیشت — لە localStorage دەمێنێتەوە
+  App.toggleNav = function (force) {
+    const on = force != null ? force : !document.body.classList.contains("nav-collapsed");
+    document.body.classList.toggle("nav-collapsed", on);
+    try { localStorage.setItem("lab.navCollapsed", on ? "1" : "0"); } catch (e) {}
+  };
+  try { if (localStorage.getItem("lab.navCollapsed") === "1") document.body.classList.add("nav-collapsed"); } catch (e) {}
 
   function shell() {
     const u = App.state.user;
@@ -59,7 +67,7 @@
       if (perm && ![].concat(perm).some(App.can)) continue;
       if (grp !== group && grp !== "main") nav.appendChild(h("div.nav-group", t("nav.group_" + grp)));
       group = grp;
-      nav.appendChild(h("a" + (cls ? "." + cls : ""), { href, dataset: { nav: href.slice(1) } }, icon(ic), h("span", t(key)),
+      nav.appendChild(h("a" + (cls ? "." + cls : ""), { href, title: t(key), dataset: { nav: href.slice(1) } }, icon(ic), h("span", t(key)),
         href === "#/pours" ? h("span.badge-count.hidden#pours-badge") : null));
     }
     const status = h("div.sidebar-foot", h("span.dot.ok#backup-dot"), h("span#backup-status.ellipsis", t("app.version") + " " + (App.version || "")));
@@ -88,6 +96,7 @@
       h("div.main",
         h("header.topbar",
           h("button.btn.ghost.icon-only.menu-btn", { onclick: () => document.body.classList.toggle("nav-open"), "aria-label": "menu" }, icon("menu")),
+          h("button.btn.ghost.icon-only.desk-menu-btn", { title: t("app.collapse_nav"), onclick: () => App.toggleNav() }, icon("menu")),
           h("div.page-title#page-title"),
           h("div.search-box", icon("search", "sm"), search, h("kbd", "Ctrl K")),
           h("div.row.gap-sm.lang-switch", langBtn, themeBtn, userBtn)),

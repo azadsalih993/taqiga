@@ -115,7 +115,30 @@ h1 { font-size: 22px; } h2 { font-size: 17px; } h3 { font-size: 15px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
 .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); } .dot.warn { background: var(--warn); }
 
-.main { flex: 1; margin-inline-start: var(--sidebar-w); min-width: 0; display: flex; flex-direction: column; }
+.main { flex: 1; margin-inline-start: var(--sidebar-w); min-width: 0; display: flex; flex-direction: column; transition: margin .2s ease; }
+/* لاتەنیشتی بچووککراوە — تەنها ئایکۆن؛ بە هێنانی ماوس دەکرێتەوە */
+.sidebar { transition: transform .2s ease, width .2s ease; }
+.collapse-btn { margin-inline-start: auto; background: transparent; border: 0; color: var(--sidebar-muted); cursor: pointer; padding: 6px; border-radius: 8px; display: inline-flex; flex: none; }
+.collapse-btn:hover { background: var(--sidebar-hover); color: #fff; }
+[dir="rtl"] .collapse-btn .icon { transform: scaleX(-1); }
+body.nav-collapsed .collapse-btn .icon { transform: scaleX(-1); }
+[dir="rtl"] body.nav-collapsed .collapse-btn .icon { transform: none; }
+@media (min-width: 861px) {
+  body.nav-collapsed .main { margin-inline-start: 68px; }
+  body.nav-collapsed .sidebar:not(:hover) { width: 68px; }
+  body.nav-collapsed .sidebar:not(:hover) .brand { padding: 16px 16px; }
+  body.nav-collapsed .sidebar:not(:hover) .brand > .grow,
+  body.nav-collapsed .sidebar:not(:hover) .nav a > span,
+  body.nav-collapsed .sidebar:not(:hover) .collapse-btn,
+  body.nav-collapsed .sidebar:not(:hover) #backup-status { display: none; }
+  body.nav-collapsed .sidebar:not(:hover) .nav-group { font-size: 0; padding: 8px 0 4px; border-top: 1px solid rgba(255,255,255,.08); margin: 6px 8px 0; }
+  body.nav-collapsed .sidebar:not(:hover) .nav a { justify-content: center; padding: 10px 0; position: relative; }
+  body.nav-collapsed .sidebar:not(:hover) .nav a > span.badge-count:not(.hidden) { display: block; position: absolute; top: 2px; inset-inline-end: 4px; font-size: 9.5px; padding: 0 5px; background: var(--bad); }
+  body.nav-collapsed .sidebar:not(:hover) .sidebar-foot { justify-content: center; }
+  body.nav-collapsed .sidebar:hover { box-shadow: var(--shadow-lg); }
+  body.nav-collapsed .sidebar .nav a > span { white-space: nowrap; }
+}
+@media (max-width: 860px) { .collapse-btn, .topbar .desk-menu-btn { display: none; } }
 .topbar {
   position: sticky; top: 0; z-index: 30; height: var(--topbar-h); display: flex; align-items: center; gap: 12px;
   padding: 0 24px; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px);
@@ -450,3 +473,43 @@ code, .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; f
 
 /* ---------- پەڕەی A4 لەسەر شاشە (ڕاپۆرتی مانگانە) ---------- */
 .sheet { background: #fff; color: #111; width: 210mm; max-width: 100%; min-height: 200mm; margin: 0 auto; padding: 12mm; box-shadow: 0 4px 30px rgba(0,0,0,.4); }
+
+/* ---------- combo (لیستی هەڵبژاردن وەک تاگ) ---------- */
+.combo { position: relative; width: 100%; }
+.combo-btn { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm, 8px); color: var(--text); cursor: pointer; font: inherit; text-align: start; }
+.combo-btn:hover:not(:disabled) { border-color: var(--accent); }
+.combo-btn:disabled { opacity: .6; cursor: not-allowed; background: var(--surface-2, var(--surface)); }
+.combo-btn .tag-chip { height: 28px; font-size: 13.5px; padding: 0 10px; }
+.combo-clear { display: inline-flex; color: var(--text-3); border-radius: 6px; padding: 2px; }
+.combo-clear:hover { color: var(--bad); background: var(--bad-soft); }
+.combo-panel { position: absolute; top: calc(100% + 4px); inset-inline: 0; z-index: 70; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-lg); padding: 6px; animation: pop .12s; }
+.combo-panel input { width: 100%; margin-bottom: 6px; }
+.combo-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.combo-opt { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; background: transparent; border-radius: 7px; cursor: pointer; font: inherit; color: var(--text); text-align: start; }
+.combo-opt .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.combo-opt.hi { background: var(--surface-2, color-mix(in srgb, var(--accent) 8%, transparent)); }
+.combo-opt.on { font-weight: 700; }
+.combo-opt.on::after { content: "✓"; color: var(--accent); }
+.combo-opt.create { color: var(--accent); border-top: 1px dashed var(--border); margin-top: 4px; border-radius: 0 0 7px 7px; }
+
+/* ---------- فۆرمی دوو هەنگاوی ---------- */
+.steps { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.step { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); color: var(--text-3); font-weight: 500; cursor: pointer; font: inherit; }
+.step .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--border); color: var(--text-2); font-size: 12.5px; font-weight: 700; }
+.step.on { border-color: var(--accent); color: var(--text); }
+.step.on .n { background: var(--accent); color: #fff; }
+.step.done .n { background: var(--ok); color: #fff; }
+.step-sep { align-self: center; width: 28px; height: 2px; background: var(--border); }
+.head-summary { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+.head-summary .hs { display: flex; flex-direction: column; min-width: 0; }
+.head-summary .hs .k { font-size: 11px; color: var(--text-3); }
+.head-summary .hs .v { font-weight: 600; font-size: 13.5px; }
+.card.collapsed-head { border-inline-start: 4px solid var(--accent); }
+.card.collapsed-head .card-body { padding-block: 12px; }
+.form-sep { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; color: var(--text-3); font-size: 12px; font-weight: 600; margin-top: 6px; }
+.form-sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+/* ---------- تاوەرەکانی پڕۆژە ---------- */
+.parts-list { display: flex; flex-direction: column; gap: 6px; }
+.part-row { display: grid; grid-template-columns: 130px 1fr auto auto; gap: 8px; align-items: center; }
+@media (max-width: 600px) { .part-row { grid-template-columns: 1fr 1fr; } }

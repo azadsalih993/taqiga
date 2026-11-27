@@ -240,7 +240,35 @@ MIGRATIONS = [
     ALTER TABLE reports ADD COLUMN criteria_snapshot TEXT;
     CREATE INDEX idx_reports_case ON reports(case_id);
     """,
-    # ---- v3 (نموونە بۆ داهاتوو) ----
+    # ---- v3: تاوەر/بەشەکانی پڕۆژە + زانیاری سەرپەرشتی لە سەرەی ڕاپۆرت ----
+    """
+    CREATE TABLE project_parts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL DEFAULT 'tower',      -- tower | branch | other
+        name TEXT NOT NULL,
+        notes TEXT,
+        active INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        deleted_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT
+    );
+    CREATE INDEX idx_parts_project ON project_parts(project_id);
+    ALTER TABLE projects ADD COLUMN supervisor_company TEXT;
+    ALTER TABLE projects ADD COLUMN design_office TEXT;
+    ALTER TABLE projects ADD COLUMN supervisor_engineer TEXT;
+    ALTER TABLE projects ADD COLUMN office_engineer TEXT;
+    UPDATE projects SET design_office = consultant WHERE COALESCE(consultant, '') != '';
+    ALTER TABLE reports ADD COLUMN part_id INTEGER REFERENCES project_parts(id);
+    ALTER TABLE reports ADD COLUMN supervisor_company TEXT;
+    ALTER TABLE reports ADD COLUMN design_office TEXT;
+    ALTER TABLE reports ADD COLUMN supervisor_engineer TEXT;
+    ALTER TABLE reports ADD COLUMN office_engineer TEXT;
+    CREATE INDEX idx_reports_part ON reports(part_id);
+    ALTER TABLE cases ADD COLUMN part_id INTEGER REFERENCES project_parts(id);
+    """,
+    # ---- v4 (نموونە بۆ داهاتوو) ----
     # "ALTER TABLE reports ADD COLUMN weather TEXT;",
 ]
 

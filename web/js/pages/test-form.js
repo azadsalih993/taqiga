@@ -43,6 +43,7 @@
       // پڕکردنەوەی خۆکار لە زانیاری کەیسی ڕشتن
       rep.case_id = theCase.id;
       if (theCase.project_id) rep.project_id = theCase.project_id;
+      if (theCase.part_id) rep.part_id = theCase.part_id;
       if (theCase.element) rep.element = theCase.element;
       if (theCase.location) rep.location = theCase.location;
       if (theCase.supplier) rep.supplier = theCase.supplier;
@@ -69,20 +70,71 @@
       try { const r = await App.get("/api/reports/next-number", { test_type_id: type.id, project_id: rep.project_id, test_date: rep.test_date }); rno.placeholder = r.report_no + "  (" + t("form.auto") + ")"; } catch (e) {}
     };
 
-    /* --- basics --- */
-    const bind = (key, attrs) => h("input", Object.assign({ type: "text", value: rep[key] || "", oninput: (e) => { rep[key] = e.target.value; markDirty(); } }, attrs || {}));
+    /* --- هەنگاوی ١: سەرەی ڕاپۆرت --- */
+    // ڕاپۆرتی نوێ ← لە هەنگاوی ١ دەست پێدەکات؛ دەستکاری ← سەرە پێچراوەتەوە
+    let step = existing || (theCase && theCase.project_id) ? 2 : 1;
+    let sugg = {};
+    const HEAD_KEYS = ["supervisor_company", "design_office", "supervisor_engineer", "office_engineer"];
+    const applyProjectDefaults = (pid, onlyEmpty) => {
+      const p = App.state.projects.find((x) => x.id === pid);
+      if (!p) return;
+      HEAD_KEYS.forEach((k) => { if (p[k] && (!onlyEmpty || !rep[k])) rep[k] = p[k]; });
+    };
+    if (!existing && rep.project_id) applyProjectDefaults(rep.project_id, true);
+    const loadSugg = async () => {
+      try { sugg = await App.get("/api/reports/suggestions", { project_id: rep.project_id || "" }); } catch (e) { sugg = {}; }
+      for (const k of Object.keys(sugg)) {
+        const dl = root.querySelector("#sg-" + k);
+        if (dl) App.add(App.clear(dl), sugg[k].map((v) => h("option", { value: v })));
+      }
+    };
+    const datalists = () => h("div.hidden", HEAD_KEYS.concat(["element", "location", "supplier", "technician"]).map((k) => h("datalist#sg-" + k, (sugg[k] || []).map((v) => h("option", { value: v })))));
+    const bind = (key, attrs) => h("input", Object.assign({ type: "text", value: rep[key] || "", list: "sg-" + key, autocomplete: "off", oninput: (e) => { rep[key] = e.target.value; markDirty(); } }, attrs || {}));
     const dateInp = h("input", { type: "date", value: rep.test_date || "", onchange: (e) => { rep.test_date = e.target.value; markDirty(); loadPreview(); } });
-    const basicsGrid = () => h("div.form-grid",
+    const partBox = h("div");
+    const renderPart = () => App.clear(partBox).appendChild(C.partPicker(rep.project_id, rep.part_id, (v) => { rep.part_id = v; markDirty(); }));
+    const headerGrid = () => h("div.form-grid",
+      h("div.field.w-half" + (errors.project_id ? ".invalid" : ""), h("label.lbl", t("report.project"), h("span.req", "*")),
+        C.projectPicker(rep.project_id, (v) => {
+          rep.project_id = v; rep.part_id = null; markDirty(); loadPreview();
+          applyProjectDefaults(v, false); loadSugg(); build();
+        }), h("div.hint", t("form.project_hint"))),
+      h("div.field.w-half", h("label.lbl", t("report.part")), partBox, h("div.hint", t("form.part_hint"))),
+      App.field(t("report.element"), bind("element", { placeholder: t("form.element_ph") }), { cls: "w-full" }),
+      h("div.form-sep", icon("users", "sm"), t("form.supervision")),
+      App.field(t("report.supervisor_company"), bind("supervisor_company"), { cls: "w-half" }),
+      App.field(t("report.design_office"), bind("design_office"), { cls: "w-half" }),
+      App.field(t("report.supervisor_engineer"), bind("supervisor_engineer"), { cls: "w-half" }),
+      App.field(t("report.office_engineer"), bind("office_engineer"), { cls: "w-half" }),
+      h("div.form-sep", icon("file-text", "sm"), t("form.report_details")),
       h("div.field.w-third", h("label.lbl", t("report.report_no")), rno, h("div.hint", t("form.report_no_hint"))),
-      h("div.field.w-third" + (errors.project_id ? ".invalid" : ""), h("label.lbl", t("report.project")), C.projectSelect(rep.project_id, (v) => { rep.project_id = v; markDirty(); loadPreview(); })),
       h("div.field.w-third" + (errors.test_date ? ".invalid" : ""), h("label.lbl", t("report.test_date"), h("span.req", "*")), dateInp, errors.test_date ? h("div.err", t("valid." + errors.test_date)) : null),
-      App.field(t("report.title"), bind("title", { placeholder: t("form.title_ph") }), { cls: "w-half" }),
-      App.field(t("report.sample_no"), bind("sample_no"), { cls: "w-third" }),
       App.field(t("report.sample_date"), h("input", { type: "date", value: rep.sample_date || "", onchange: (e) => { rep.sample_date = e.target.value; markDirty(); } }), { cls: "w-third" }),
+      App.field(t("report.title"), bind("title", { placeholder: t("form.title_ph"), list: null }), { cls: "w-half" }),
+      App.field(t("report.sample_no"), bind("sample_no", { list: null }), { cls: "w-half" }),
       App.field(t("report.location"), bind("location"), { cls: "w-third" }),
-      App.field(t("report.element"), bind("element", { placeholder: t("form.element_ph") }), { cls: "w-third" }),
       App.field(t("report.supplier"), bind("supplier"), { cls: "w-third" }),
-      App.field(t("report.technician"), bind("technician"), { cls: "w-third" }));
+      App.field(t("report.technician"), bind("technician"), { cls: "w-third" }),
+      datalists());
+    const partName = () => { const p = App.state.projects.find((x) => x.id === rep.project_id); const pp = p && (p.parts || []).find((x) => x.id === rep.part_id); return pp ? pp.name : ""; };
+    const headerSummary = () => {
+      const p = App.state.projects.find((x) => x.id === rep.project_id);
+      const item = (k, v) => v ? h("div.hs", h("span.k", k), h("span.v", v)) : null;
+      return h("div.head-summary",
+        item(t("report.project"), p ? p.name : t("report.no_project")), item(t("report.part"), partName()), item(t("report.element"), rep.element),
+        item(t("report.supervisor_company"), rep.supervisor_company), item(t("report.design_office"), rep.design_office),
+        item(t("report.supervisor_engineer"), rep.supervisor_engineer), item(t("report.office_engineer"), rep.office_engineer),
+        item(t("report.test_date"), rep.test_date), item(t("report.report_no"), rep.report_no || (existing && existing.report_no)));
+    };
+    const goStep = (n) => {
+      if (n === 2 && !rep.project_id && !existing) {
+        errors = Object.assign({}, errors, { project_id: "required" });
+        build();
+        return App.toast(t("form.project_required"), "err");
+      }
+      if (n === 2 && errors.project_id) { errors = Object.assign({}, errors); delete errors.project_id; }
+      step = n; build(); window.scrollTo({ top: 0, behavior: "smooth" });
+    };
 
     /* --- result --- */
     const autoBadge = h("span");
@@ -140,7 +192,7 @@
     }
     function applyRecord(rec) {
       const b = rec.basics || {};
-      for (const k of ["report_no", "title", "test_date", "sample_date", "sample_no", "location", "element", "supplier", "technician", "notes", "project_id"]) {
+      for (const k of ["report_no", "title", "test_date", "sample_date", "sample_no", "location", "element", "supplier", "technician", "notes", "project_id", "part_id", "supervisor_company", "design_office", "supervisor_engineer", "office_engineer"]) {
         if (b[k] != null && b[k] !== "") rep[k] = b[k];
       }
       Object.assign(rep.data, rec.values || {});
@@ -212,6 +264,7 @@
       } catch (e) {
         if (e.status === 422 && e.data.fields) {
           errors = e.data.fields;
+          if (errors.project_id || errors.test_date) step = 1;
           build();
           App.toast(t("form.fix_errors", { n: Object.keys(errors).length }), "err");
           const first = root.querySelector(".field.invalid");
@@ -229,17 +282,34 @@
       dateInp.value = rep.test_date || "";
       rno.value = rep.report_no || "";
       notes.value = rep.notes || "";
-      renderData(); renderResult(); renderTags(); renderFiles();
-      App.add(App.clear(root), 
+      renderPart();
+      const stepper = h("div.steps",
+        h("button.step" + (step === 1 ? ".on" : ".done"), { type: "button", onclick: () => goStep(1) }, h("span.n", step === 1 ? "1" : "✓"), t("form.step_head")),
+        h("span.step-sep"),
+        h("button.step" + (step === 2 ? ".on" : ""), { type: "button", onclick: () => goStep(2) }, h("span.n", "2"), t("form.step_data")));
+      const top = [
         App.pageHead(existing ? t("form.edit_title", { no: existing.report_no }) : t("nav.new_test"), null,
           [h("a.btn.ghost", { href: existing ? "#/reports/" + existing.id : "#/new" }, t("common.cancel"))],
           h("span.row.gap-sm", h("span.type-dot", { style: { "--c": type.color } }), App.loc(type), type.standard ? h("span.faint", "· " + type.standard) : null)),
         existing && existing.status === "final" ? h("div.alert.warn.mb", icon("alert-triangle"), t("form.editing_final")) : null,
         theCase ? h("div.alert.info.mb", icon("hourglass"), h("div", t("form.for_case", { no: theCase.case_no, d: theCase.pour_date }), " — ", h("a", { href: "#/pours/" + theCase.id }, t("common.view")))) : null,
+        stepper];
+      if (step === 1) {
+        App.add(App.clear(root), ...top,
+          h("div.card", h("div.card-head", h("h3", icon("info", "sm"), t("form.step_head")), h("div.actions", h("span.small.muted", t("form.step_head_sub")))), h("div.card-body", headerGrid())),
+          h("div.sticky-foot", h("button.btn.primary", { type: "button", onclick: () => goStep(2) }, t("form.next_data"), icon("chevron-right", "flip-rtl")),
+            existing ? btnDraft : null, h("span.grow"), h("span.small.faint", t("form.step_hint"))));
+        loadSugg();
+        return;
+      }
+      renderData(); renderResult(); renderTags(); renderFiles();
+      App.add(App.clear(root), ...top,
+        h("div.card.collapsed-head", h("div.card-head", h("h3", icon("info", "sm"), t("form.step_head")),
+          h("div.actions", h("button.btn.sm", { type: "button", onclick: () => goStep(1) }, icon("pencil", "sm"), t("common.edit")))),
+          h("div.card-body", headerSummary())),
         existing && existing.criteria_snapshot && Object.keys(existing.criteria_snapshot).some((k) => existing.criteria_snapshot[k] !== App.state.critValues[k])
           ? h("div.alert.info.mb", icon("shield-check"), t("form.old_criteria")) : null,
         importCard,
-        h("div.card", h("div.card-head", h("h3", icon("info", "sm"), t("form.basic_info"))), h("div.card-body", basicsGrid())),
         h("div.card", h("div.card-head", h("h3", icon("flask-conical", "sm"), t("form.test_data")), h("div.actions", h("span.small.muted", t("form.spec_hint")))), h("div.card-body", dataBox,
           legacy.length ? h("div.alert.info.mt", icon("archive"), h("div", h("b", t("form.legacy_fields")), h("div.small", legacy.map((f) => App.lbl(f) + ": " + JSON.stringify(rep.data[f.key])).join(" · ")))) : null)),
         h("div.grid.c2", { style: { marginTop: "16px" } },
@@ -247,7 +317,8 @@
             h("div.card-body.stack", resultGroup, App.field(t("report.notes"), notes))),
           h("div.card", h("div.card-head", h("h3", icon("tag", "sm"), t("nav.tags"))), h("div.card-body", tagsBox))),
         attachCard,
-        h("div.sticky-foot", btnDraft, btnFinal, h("span.grow"), h("span.small.faint", "Ctrl+S → " + t("form.save_draft"))));
+        h("div.sticky-foot", h("button.btn.ghost", { type: "button", onclick: () => goStep(1) }, icon("chevron-left", "flip-rtl"), t("form.back_head")),
+          btnDraft, btnFinal, h("span.grow"), h("span.small.faint", "Ctrl+S → " + t("form.save_draft"))));
     }
     build();
     loadPreview();

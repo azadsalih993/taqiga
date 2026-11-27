@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const App = window.App, h = App.h, t = App.t, icon = App.icon, C = App.C;
-  const FILTER_KEYS = ["q", "test_type_id", "project_id", "status", "result", "tag_id", "tag_mode", "date_from", "date_to", "created_by", "has_attachments", "field", "fop", "fval", "sort", "dir", "page", "page_size"];
+  const FILTER_KEYS = ["q", "test_type_id", "project_id", "part_id", "status", "result", "tag_id", "tag_mode", "date_from", "date_to", "created_by", "has_attachments", "field", "fop", "fval", "sort", "dir", "page", "page_size"];
 
   App.route("/reports", (p, q) => listPage(q, false), { perm: "reports.view" });
   App.route("/trash", (p, q) => listPage(q, true), { perm: "reports.restore" });
@@ -11,10 +11,10 @@
     const f = {};
     FILTER_KEYS.forEach((k) => query[k] != null && (f[k] = query[k]));
     const multi = (k) => new Set((f[k] || "").split(",").filter(Boolean));
-    const sel = { test_type_id: multi("test_type_id"), project_id: multi("project_id"), status: multi("status"), result: multi("result"), tag_id: multi("tag_id") };
+    const sel = { test_type_id: multi("test_type_id"), project_id: multi("project_id"), part_id: multi("part_id"), status: multi("status"), result: multi("result"), tag_id: multi("tag_id") };
     const selectedIds = new Set();
     let lastData = null;
-    let panelOpen = FILTER_KEYS.slice(1, 14).some((k) => f[k]);
+    let panelOpen = FILTER_KEYS.slice(1, 15).some((k) => f[k]);
 
     const tableBox = h("div");
     const countsBox = h("div.chips");
@@ -45,6 +45,16 @@
       const val = h("input", { type: "text", value: f.fval || "", oninput: App.debounce((e) => { f.fval = e.target.value; load(); }, 400) });
       fieldFilter.appendChild(h("div", h("label.lbl", t("reports.field_filter")), h("div.row.gap-sm", fs, op, val)));
     };
+    const partsFilter = h("div.span-2");
+    const renderPartsFilter = () => {
+      App.clear(partsFilter);
+      const projs = App.state.projects.filter((x) => sel.project_id.size ? sel.project_id.has(String(x.id)) : false);
+      const parts = [].concat(...projs.map((x) => (x.parts || []).map((pp) => [pp.id, (projs.length > 1 ? x.name + " · " : "") + pp.name, pp.kind === "tower" ? "#0891b2" : "#9333ea"])));
+      // تاوەری هەڵبژێردراو کە هی پڕۆژەی هەڵبژێردراو نییە لادەبرێت
+      const valid = new Set(parts.map((x) => String(x[0])));
+      [...sel.part_id].forEach((v) => { if (!valid.has(v)) sel.part_id.delete(v); });
+      if (parts.length) partsFilter.appendChild(h("div", h("label.lbl", t("report.part")), chipGroup("part_id", parts)));
+    };
     const users = h("div");
     if (App.can("users.manage")) {
       App.get("/api/users").then((r) => users.appendChild(App.field(t("reports.created_by"), App.select([{ value: "", label: t("common.all") }].concat(r.items.map((u) => ({ value: u.id, label: u.full_name || u.username }))), f.created_by, { onchange: (e) => { f.created_by = e.target.value; load(); } })))).catch(() => {});
@@ -56,6 +66,7 @@
       h("div", h("label.lbl", t("report.result")), chipGroup("result", ["pass", "fail", "pending", "na"].map((r) => [r, t("result." + r), App.COLORS[r]]))),
       h("div", h("label.lbl", t("report.status")), chipGroup("status", ["draft", "final", "archived"].map((s) => [s, t("status." + s)]))),
       h("div.span-2", h("label.lbl", t("report.project")), App.state.projects.length ? chipGroup("project_id", App.state.projects.map((x) => [x.id, x.name])) : h("span.faint.small", "—")),
+      partsFilter,
       h("div", App.field(t("reports.date_from"), dFrom)),
       h("div", App.field(t("reports.date_to"), dTo)),
       h("div.span-2", h("label.lbl", t("reports.quick_dates")), C.datePresets((a, b) => { f.date_from = dFrom.value = a; f.date_to = dTo.value = b; f.page = 1; load(); })),
@@ -68,6 +79,7 @@
 
     /* ---------- table ---------- */
     async function load() {
+      renderPartsFilter();
       sync();
       renderFieldFilter();
       App.clear(tableBox).appendChild(App.loading());
@@ -146,7 +158,7 @@
           h("td", h("input", { type: "checkbox", checked: selectedIds.has(r.id), onchange: (e) => { e.target.checked ? selectedIds.add(r.id) : selectedIds.delete(r.id); renderTable(d); } })),
           h("td", h("b.ltr", r.report_no), r.title ? h("div.small.muted.ellipsis", { style: { maxWidth: "220px" } }, r.title) : null),
           h("td", App.typeLabel(r)),
-          h("td.small", r.project_name || h("span.faint", "—")),
+          h("td.small", r.project_name || h("span.faint", "—"), r.part_name ? h("div.faint", r.part_name) : null),
           h("td.num.small", App.fmtDate(r.test_date)),
           h("td.small", r.sample_no || ""),
           h("td", App.resultBadge(r.result)),

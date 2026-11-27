@@ -271,6 +271,112 @@
     }) }, icon("plus")));
   };
 
+  /**
+   * لیستی هەڵبژاردن وەک تاگ: گەڕان + زیادکردنی ڕاستەوخۆ.
+   * items: [{value, label, sub, color}] ، onCreate(text) → Promise<value>
+   */
+  C.combo = function ({ items, value, placeholder, onChange, onCreate, createLabel, disabled, emptyText, icon: ic }) {
+    let cur = value ?? null;
+    const wrap = h("div.combo" + (disabled ? ".disabled" : ""));
+    const btn = h("button.combo-btn", { type: "button", disabled: !!disabled });
+    let panel = null;
+    const find = (v) => items.find((x) => String(x.value) === String(v));
+    const renderBtn = () => {
+      const it = cur != null ? find(cur) : null;
+      App.add(App.clear(btn),
+        ic ? icon(ic, "sm") : null,
+        it ? h("span.tag-chip", { style: { "--c": it.color || "var(--accent)" } }, h("span.dot"), it.label, it.sub ? h("span.faint", " · " + it.sub) : null)
+          : h("span.faint", placeholder || "—"),
+        h("span.grow"),
+        it && !disabled ? h("span.combo-clear", { title: t("common.remove"), onclick: (e) => { e.stopPropagation(); set(null); } }, icon("x", "sm")) : null,
+        icon("chevron-down", "sm"));
+    };
+    const set = (v) => { cur = v; renderBtn(); close(); onChange && onChange(v); };
+    const close = () => { if (panel) { panel.remove(); panel = null; document.removeEventListener("mousedown", outside); } };
+    const outside = (e) => { if (!wrap.contains(e.target)) close(); };
+    const open = () => {
+      if (panel || disabled) return close();
+      const q = h("input", { type: "search", placeholder: t("common.search") + "…" });
+      const list = h("div.combo-list");
+      let hi = 0, shown = [];
+      const draw = () => {
+        const s = q.value.trim().toLowerCase();
+        shown = items.filter((x) => !s || (x.label + " " + (x.sub || "")).toLowerCase().includes(s));
+        const exact = items.some((x) => x.label.trim().toLowerCase() === s);
+        App.clear(list);
+        shown.forEach((x, i) => list.appendChild(h("button.combo-opt" + (i === hi ? ".hi" : "") + (String(x.value) === String(cur) ? ".on" : ""),
+          { type: "button", onmouseenter: () => { hi = i; mark(); }, onclick: () => set(x.value) },
+          h("span.dot", { style: { background: x.color || "var(--accent)" } }), h("span.grow", x.label), x.sub ? h("span.small.faint", x.sub) : null)));
+        if (onCreate && s && !exact) {
+          list.appendChild(h("button.combo-opt.create" + (hi === shown.length ? ".hi" : ""), { type: "button", onclick: create },
+            icon("plus", "sm"), h("span", (createLabel || t("common.add")) + ": "), h("b", q.value.trim())));
+        }
+        if (!list.children.length) list.appendChild(h("div.small.faint", { style: { padding: "10px" } }, emptyText || t("common.no_results")));
+      };
+      const mark = () => [...list.querySelectorAll(".combo-opt")].forEach((el, i) => el.classList.toggle("hi", i === hi));
+      const create = async () => {
+        const text = q.value.trim();
+        if (!text) return;
+        try { const v = await onCreate(text); if (v != null) set(v); } catch (e) { App.toast(App.errMsg(e), "err"); }
+      };
+      q.addEventListener("input", () => { hi = 0; draw(); });
+      q.addEventListener("keydown", (e) => {
+        const n = list.querySelectorAll(".combo-opt").length;
+        if (e.key === "ArrowDown") { e.preventDefault(); hi = Math.min(n - 1, hi + 1); mark(); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); hi = Math.max(0, hi - 1); mark(); }
+        else if (e.key === "Enter") { e.preventDefault(); if (hi < shown.length) set(shown[hi].value); else create(); }
+        else if (e.key === "Escape") { close(); btn.focus(); }
+      });
+      panel = h("div.combo-panel", q, list);
+      wrap.appendChild(panel);
+      draw();
+      document.addEventListener("mousedown", outside);
+      setTimeout(() => q.focus(), 0);
+    };
+    btn.onclick = open;
+    renderBtn();
+    wrap.appendChild(btn);
+    wrap.setValue = (v) => { cur = v; renderBtn(); };
+    return wrap;
+  };
+
+  C.partLabel = (p) => p ? p.name : "";
+
+  /** پڕۆژە وەک تاگ (لیستی هەڵبژاردن + زیادکردنی ڕاستەوخۆ) */
+  C.projectPicker = function (value, onChange) {
+    const projects = App.state.projects.filter((p) => !p.deleted_at && (p.active || p.id === value));
+    const canCreate = App.can("projects.manage") || App.can("reports.create");
+    return C.combo({
+      items: projects.map((p, i) => ({ value: p.id, label: p.name, sub: p.code || "", color: C.palette[p.id % C.palette.length] })),
+      value, icon: "building-2", placeholder: t("form.pick_project"), createLabel: t("projects.new"),
+      onChange,
+      onCreate: canCreate ? async (name) => {
+        const r = await App.post("/api/projects", { name, reuse_existing: true });
+        await App.refreshCatalog();
+        App.toast(t("form.project_added", { n: name }));
+        return r.id;
+      } : null,
+    });
+  };
+
+  /** تاوەر / بەشی پڕۆژە */
+  C.partPicker = function (projectId, value, onChange) {
+    const proj = App.state.projects.find((p) => p.id === projectId);
+    const parts = proj ? (proj.parts || []).filter((x) => x.active || x.id === value) : [];
+    return C.combo({
+      items: parts.map((x) => ({ value: x.id, label: x.name, sub: t("parts.kind_" + x.kind), color: x.kind === "tower" ? "#0891b2" : "#9333ea" })),
+      value, icon: "layers", disabled: !proj,
+      placeholder: proj ? t("form.pick_part") : t("form.pick_project_first"),
+      createLabel: t("parts.new"), emptyText: t("parts.none"),
+      onChange,
+      onCreate: proj && (App.can("projects.manage") || App.can("reports.create")) ? async (name) => {
+        const r = await App.post(`/api/projects/${proj.id}/parts`, { name, kind: "tower" });
+        await App.refreshCatalog();
+        return r.id;
+      } : null,
+    });
+  };
+
   const IMG = /\.(jpe?g|png|gif|webp|bmp)$/i;
   C.isImage = (name) => IMG.test(name || "");
   C.fileIcon = (name) => (/\.(xlsx?|csv)$/i.test(name) ? "file-spreadsheet" : C.isImage(name) ? "image" : /\.pdf$/i.test(name) ? "file-text" : "file");

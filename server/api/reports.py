@@ -26,7 +26,9 @@ bp = Blueprint("reports", __name__, url_prefix="/api")
 
 STATUSES = ("draft", "final", "archived")
 RESULTS = ("pass", "fail", "pending", "na")
-BASIC_COLS = ("title", "test_date", "sample_date", "sample_no", "location", "element", "supplier", "technician", "notes")
+BASIC_COLS = ("title", "test_date", "sample_date", "sample_no", "location", "element", "supplier", "technician", "notes",
+              "part_id", "supervisor_company", "design_office", "supervisor_engineer", "office_engineer")
+HEADER_TEXT_COLS = ("element", "supervisor_company", "design_office", "supervisor_engineer", "office_engineer")
 SORTABLE = {"report_no": "r.report_no", "test_date": "r.test_date", "created_at": "r.created_at",
             "updated_at": "r.updated_at", "type": "t.code", "project": "p.name", "result": "r.result", "status": "r.status"}
 
@@ -145,12 +147,13 @@ def _report_out(r, full=False):
 
 def _base_select():
     return """SELECT r.*, t.code type_code, t.name_ku type_name_ku, t.name_en type_name_en, t.name_ar type_name_ar, t.color type_color,
-                     p.name project_name, p.code project_code,
+                     p.name project_name, p.code project_code, pp.name part_name, pp.kind part_kind,
                      cu.full_name created_by_name, cu.username created_by_username,
                      uu.full_name updated_by_name,
                      (SELECT COUNT(*) FROM attachments a WHERE a.report_id=r.id AND a.deleted_at IS NULL) attachments_count
               FROM reports r JOIN test_types t ON t.id=r.test_type_id
               LEFT JOIN projects p ON p.id=r.project_id
+              LEFT JOIN project_parts pp ON pp.id=r.part_id
               LEFT JOIN users cu ON cu.id=r.created_by
               LEFT JOIN users uu ON uu.id=r.updated_by"""
 
@@ -230,8 +233,14 @@ def save_report(d, existing=None):
     crit_snap = json.dumps(crit)
     uid = current_user()["id"]
     ts = now()
-    basics = [existing[c] if keep(c) else (d.get(c) or None) for c in BASIC_COLS]
+    basics = [existing[c] if keep(c) else ((d.get(c).strip() if isinstance(d.get(c), str) else d.get(c)) or None) for c in BASIC_COLS]
     basics[1] = test_date
+    # تاوەر / بەش دەبێت هی هەمان پڕۆژە بێت
+    pi = BASIC_COLS.index("part_id")
+    part_id = to_int(basics[pi])
+    if part_id and not (project_id and scalar("SELECT id FROM project_parts WHERE id=? AND project_id=?", (part_id, project_id))):
+        part_id = None
+    basics[pi] = part_id
     with transaction() as con:
         report_no = (d.get("report_no") or "").strip() or None
         if report_no and con.execute("SELECT 1 FROM reports WHERE report_no=? AND id != ?", (report_no, existing["id"] if existing else 0)).fetchone():
@@ -286,6 +295,10 @@ def _filters(a):
     if projects:
         where.append(f"r.project_id IN ({','.join('?' * len(projects))})")
         params += projects
+    parts = int_list(a.get("part_id"))
+    if parts:
+        where.append(f"r.part_id IN ({','.join('?' * len(parts))})")
+        params += parts
     for col in ("status", "result"):
         vals = [v for v in (a.get(col) or "").split(",") if v]
         if vals:
@@ -320,10 +333,12 @@ def _filters(a):
             like = f"%{term}%"
             where.append("""(r.report_no LIKE ? OR r.title LIKE ? OR r.sample_no LIKE ? OR r.location LIKE ? OR r.element LIKE ?
                              OR r.supplier LIKE ? OR r.technician LIKE ? OR r.notes LIKE ? OR r.data LIKE ? OR p.name LIKE ?
+                             OR r.supervisor_company LIKE ? OR r.design_office LIKE ? OR r.supervisor_engineer LIKE ?
+                             OR r.office_engineer LIKE ? OR EXISTS (SELECT 1 FROM project_parts y WHERE y.id=r.part_id AND y.name LIKE ?)
                              OR t.name_ku LIKE ? OR t.name_en LIKE ? OR t.name_ar LIKE ? OR t.code LIKE ?
                              OR EXISTS (SELECT 1 FROM attachments x WHERE x.report_id=r.id AND x.deleted_at IS NULL
                                         AND (x.original_name LIKE ? OR x.caption LIKE ?)))""")
-            params += [like] * 16
+            params += [like] * 21
     # فلتەر بەپێی بەهای خانەیەکی دیاریکراو: field=key, fop=gt|lt|eq|contains, fval=...
     fk = a.get("field")
     if fk and re.match(r"^[a-z_][a-z0-9_]*$", fk) and a.get("fval") not in (None, ""):
@@ -352,7 +367,7 @@ def list_reports():
     direction = "ASC" if a.get("dir") == "asc" else "DESC"
     page = max(1, to_int(a.get("page"), 1))
     size = min(500, max(1, to_int(a.get("page_size"), to_int(get_setting("page_size", 25), 25))))
-    joins = " FROM reports r JOIN test_types t ON t.id=r.test_type_id LEFT JOIN projects p ON p.id=r.project_id "
+    joins = " FROM reports r JOIN test_types t ON t.id=r.test_type_id LEFT JOIN projects p ON p.id=r.project_id LEFT JOIN project_parts pp ON pp.id=r.part_id "
     total = scalar("SELECT COUNT(*)" + joins + "WHERE " + w, params)
     items = rows(_base_select() + f" WHERE {w} ORDER BY {sort} {direction}, r.id DESC LIMIT ? OFFSET ?",
                  params + [size, (page - 1) * size])
@@ -451,6 +466,26 @@ def set_status(rid):
         con.execute("UPDATE reports SET status=?, updated_at=?, updated_by=? WHERE id=?", (st, now(), current_user()["id"], rid))
     audit("status", "report", rid, {"from": r["status"], "to": st, "report_no": r["report_no"]})
     return jsonify(item=get_report(rid))
+
+
+@bp.get("/reports/suggestions")
+@require("reports.view", "reports.create")
+def suggestions():
+    """بەهاکانی پێشوو بۆ پێشنیاری خۆکار (ناوی کۆمپانیا، نووسینگە، ئەندازیار، بڕگە...).
+    بەهاکانی هەمان پڕۆژە لە پێشەوەن."""
+    pid = to_int(request.args.get("project_id"))
+    out = {}
+    for c in HEADER_TEXT_COLS + ("location", "supplier", "technician"):
+        vals = rows(f"""SELECT TRIM({c}) v, MAX(CASE WHEN project_id=? THEN 1 ELSE 0 END) mine, COUNT(*) n FROM reports
+                        WHERE deleted_at IS NULL AND TRIM(COALESCE({c}, '')) != '' GROUP BY TRIM({c})
+                        ORDER BY mine DESC, n DESC LIMIT 60""", (pid or 0,))
+        seen = [v["v"] for v in vals]
+        if c in ("supervisor_company", "design_office", "supervisor_engineer", "office_engineer"):
+            for p in rows(f"SELECT DISTINCT TRIM({c}) v FROM projects WHERE deleted_at IS NULL AND TRIM(COALESCE({c}, '')) != ''"):
+                if p["v"] not in seen:
+                    seen.append(p["v"])
+        out[c] = seen
+    return jsonify(out)
 
 
 @bp.post("/reports/<int:rid>/duplicate")
@@ -709,6 +744,12 @@ def import_parse():
                     break
             else:
                 rec["basics"]["project_name_unmatched"] = pn
+        part = (rec["basics"].pop("part", None) or "").strip()
+        if part and rec["basics"].get("project_id"):
+            for pp in rows("SELECT id, name FROM project_parts WHERE project_id=? AND deleted_at IS NULL", (rec["basics"]["project_id"],)):
+                if extract.norm(pp["name"]) == extract.norm(part):
+                    rec["basics"]["part_id"] = pp["id"]
+                    break
     res["token"] = token
     res["filename"] = fs.filename
     res["is_image"] = ext in IMAGE_EXTENSIONS
@@ -777,11 +818,14 @@ def _tname(o, lang, prefix="name"):
 
 
 HEAD = {
-    "en": ["Report No", "Test Type", "Project", "Title", "Test Date", "Sample Date", "Sample No", "Location", "Element", "Supplier",
+    "en": ["Report No", "Test Type", "Project", "Tower / Section", "Supervising Company", "Engineering Office",
+           "Supervising Engineer", "Office Engineer", "Title", "Test Date", "Sample Date", "Sample No", "Location", "Element", "Supplier",
            "Technician", "Status", "Result", "Tags", "Notes", "Created By", "Created At", "Updated At", "Attachments"],
-    "ku": ["ژمارەی ڕاپۆرت", "جۆری فەحس", "پڕۆژە", "ناونیشان", "بەرواری فەحس", "بەرواری نموونە", "ژمارەی نموونە", "شوێن", "بەشی بیناسازی",
+    "ku": ["ژمارەی ڕاپۆرت", "جۆری فەحس", "پڕۆژە", "تاوەر / بەش", "کۆمپانیای سەرپەرشتیار", "نووسینگەی ئەندازیاری",
+           "ئەندازیاری سەرپەرشتیار", "ئەندازیاری نووسینگە", "ناونیشان", "بەرواری فەحس", "بەرواری نموونە", "ژمارەی نموونە", "شوێن", "بڕگەی کۆنکرێتی / ئەندام",
            "دابینکەر", "تەکنیکار", "دۆخ", "ئەنجام", "تاگەکان", "تێبینی", "دروستکەر", "کاتی دروستکردن", "کاتی نوێکردنەوە", "هاوپێچ"],
-    "ar": ["رقم التقرير", "نوع الفحص", "المشروع", "العنوان", "تاريخ الفحص", "تاريخ النموذج", "رقم النموذج", "الموقع", "العنصر", "المورد",
+    "ar": ["رقم التقرير", "نوع الفحص", "المشروع", "البرج / القسم", "الشركة المشرفة", "المكتب الهندسي",
+           "المهندس المشرف", "مهندس المكتب", "العنوان", "تاريخ الفحص", "تاريخ النموذج", "رقم النموذج", "الموقع", "العنصر", "المورد",
            "الفني", "الحالة", "النتيجة", "الوسوم", "ملاحظات", "أنشئ بواسطة", "تاريخ الإنشاء", "تاريخ التحديث", "المرفقات"],
 }
 WORDS = {
@@ -821,7 +865,8 @@ def build_workbook(reports, lang):
     ws.title = {"ku": "ڕاپۆرتەکان", "ar": "التقارير"}.get(lang, "Reports")
     ws.append(HEAD.get(lang, HEAD["en"]))
     for r in reports:
-        ws.append([r["report_no"], _tname(r, lang, "type_name"), r.get("project_name"), r.get("title"), r.get("test_date"),
+        ws.append([r["report_no"], _tname(r, lang, "type_name"), r.get("project_name"), r.get("part_name"),
+                   r.get("supervisor_company"), r.get("design_office"), r.get("supervisor_engineer"), r.get("office_engineer"), r.get("title"), r.get("test_date"),
                    r.get("sample_date"), r.get("sample_no"), r.get("location"), r.get("element"), r.get("supplier"), r.get("technician"),
                    w.get(r["status"], r["status"]), w.get(r["result"], r["result"]),
                    ", ".join(_tname(t, lang) for t in r.get("tags", [])), r.get("notes"),
@@ -848,8 +893,8 @@ def build_workbook(reports, lang):
             name = name[:25] + "_" + str(len(used_names))
         used_names.add(name)
         s = wb.create_sheet(name)
-        s.append([HEAD.get(lang, HEAD["en"])[0], HEAD.get(lang, HEAD["en"])[4], HEAD.get(lang, HEAD["en"])[2],
-                  HEAD.get(lang, HEAD["en"])[12]] + [_label(f, lang) + (f" ({f['unit']})" if f.get("unit") else "") for f in simple])
+        s.append([HEAD.get(lang, HEAD["en"])[0], HEAD.get(lang, HEAD["en"])[9], HEAD.get(lang, HEAD["en"])[2],
+                  HEAD.get(lang, HEAD["en"])[17]] + [_label(f, lang) + (f" ({f['unit']})" if f.get("unit") else "") for f in simple])
         for r in reps:
             s.append([r["report_no"], r.get("test_date"), r.get("project_name"), w.get(r["result"], r["result"])] +
                      [_val(r["data"].get(f["key"])) for f in simple])

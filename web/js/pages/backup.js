@@ -99,6 +99,29 @@
         catch (e) { App.toast(App.errMsg(e), "err"); }
       } }, icon("save"), t("common.save")))))) : null;
 
+    /* folder */
+    const folderInp = h("input", { type: "text", class: "ltr mono", value: d.custom_folder || "", placeholder: d.default_folder });
+    const moveChk = h("input", { type: "checkbox", checked: true });
+    const saveFolder = async (path) => {
+      try {
+        const r = await App.put("/api/backup/folder", { path, move_existing: moveChk.checked });
+        App.toast(t("backup.folder_changed") + (r.moved ? " — " + t("backup.folder_moved", { n: r.moved }) : ""));
+        (r.failed || []).forEach((f) => App.toast(f, "err"));
+        reload();
+      } catch (e) { App.toast(App.errMsg(e), "err"); }
+    };
+    const folderCard = canRestore ? h("div.card", h("div.card-head", h("h3", icon("hard-drive", "sm"), t("backup.folder"))), h("div.card-body.stack",
+      d.custom_unavailable ? h("div.alert.warn", icon("alert-triangle"), t("backup.folder_unavailable", { f: d.custom_folder })) : null,
+      h("div.small.muted", t("backup.folder_current") + ": ", h("code.ltr", d.folder)),
+      h("div.row.wrap.gap-sm", h("div.grow", { style: { minWidth: "260px" } }, folderInp),
+        d.can_pick ? h("button.btn", { onclick: async () => {
+          try { const r = await App.post("/api/backup/pick-folder"); if (r.path) folderInp.value = r.path; } catch (e) { App.toast(t("backup.pick_unavailable"), "warn"); }
+        } }, icon("hard-drive"), t("backup.browse")) : null,
+        h("button.btn.primary", { onclick: () => { if (!folderInp.value.trim()) return App.toast(t("backup.folder_empty"), "err"); saveFolder(folderInp.value.trim()); } }, icon("save"), t("common.save")),
+        d.custom_folder ? h("button.btn.ghost", { onclick: () => { folderInp.value = ""; saveFolder(""); } }, icon("rotate-ccw"), t("backup.folder_default")) : null),
+      h("label.check", moveChk, t("backup.folder_move")),
+      h("div.hint", t("backup.folder_hint")))) : null;
+
     const integrityBox = h("div");
     const tools = h("div.card", h("div.card-head", h("h3", icon("hard-drive", "sm"), t("backup.tools"))), h("div.card-body.stack",
       h("div.row.wrap",
@@ -116,6 +139,7 @@
     App.renderPage(t("nav.backup"),
       App.pageHead(t("nav.backup"), "database-backup", null, t("backup.sub")),
       statusCard,
+      folderCard,
       h("div.card", h("div.card-head", h("h3", icon("archive", "sm"), t("backup.list")), h("span.badge.outline", d.items.length)),
         d.items.length ? h("div.table-wrap", h("table.tbl", h("thead", h("tr", h("th", t("backup.date")), h("th", t("backup.kind")), h("th", t("backup.note")), h("th", t("backup.size")), h("th", t("backup.content")), h("th"))), tbody))
           : App.empty("database-backup", t("backup.none"))),

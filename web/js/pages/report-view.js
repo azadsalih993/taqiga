@@ -47,6 +47,9 @@
     const basics = h("div.info-grid",
       info(t("report.test_type"), h("span.row.gap-sm", h("span.type-dot", { style: { "--c": r.type_color } }), typeName)),
       info(t("report.project"), r.project_name ? h("a", { href: "#/reports?project_id=" + r.project_id }, r.project_name) : null),
+      info(t("report.part"), r.part_name ? h("a", { href: "#/reports?project_id=" + r.project_id + "&part_id=" + r.part_id }, r.part_name) : null),
+      info(t("report.supervisor_company"), r.supervisor_company), info(t("report.design_office"), r.design_office),
+      info(t("report.supervisor_engineer"), r.supervisor_engineer), info(t("report.office_engineer"), r.office_engineer),
       info(t("report.test_date"), h("span.num", App.fmtDate(r.test_date))),
       info(t("report.sample_date"), r.sample_date ? h("span.num", r.sample_date) : null),
       info(t("report.sample_no"), r.sample_no), info(t("report.location"), r.location), info(t("report.element"), r.element),
@@ -146,7 +149,10 @@
       const imgs = r.attachments.filter((a) => C.isImage(a.original_name));
       const info = [
         [t("report.report_no"), r.report_no], [t("report.test_date"), App.fmtDate(r.test_date)],
-        [t("report.project"), r.project_name], [t("report.sample_no"), r.sample_no],
+        [t("report.project"), r.project_name], [t("report.part"), r.part_name],
+        [t("report.supervisor_company"), r.supervisor_company], [t("report.design_office"), r.design_office],
+        [t("report.supervisor_engineer"), r.supervisor_engineer], [t("report.office_engineer"), r.office_engineer],
+        [t("report.sample_no"), r.sample_no],
         [t("report.location"), r.location], [t("report.element"), r.element],
         [t("report.sample_date"), r.sample_date], [t("report.supplier"), r.supplier],
         [t("report.technician"), r.technician], [t("types.standard"), (r.type_snapshot || {}).standard],

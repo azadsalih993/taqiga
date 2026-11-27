@@ -8,7 +8,7 @@ import re
 from flask import Blueprint, jsonify, request, send_file
 
 from . import body, to_int, to_float
-from ..auth import require, login_required, audit
+from ..auth import require, login_required, audit, has_perm
 from ..db import rows, row, scalar, execute, now, transaction
 from ..formula import validate as validate_formula
 from .. import criteria as criteria_mod
@@ -25,6 +25,23 @@ RESERVED = {"if", "sqrt", "abs", "round", "min", "max", "avg", "sum", "count", "
 
 
 # ================================================================== projects
+PROJECT_COLS = ("code", "name", "contractor", "location", "start_date", "end_date", "notes", "active",
+                "supervisor_company", "design_office", "supervisor_engineer", "office_engineer")
+PART_KINDS = ("tower", "branch", "other")
+
+
+def _parts_for(pids, include_deleted=False):
+    out = {}
+    if not pids:
+        return out
+    q = ",".join("?" * len(pids))
+    for p in rows(f"""SELECT pp.*, (SELECT COUNT(*) FROM reports r WHERE r.part_id=pp.id AND r.deleted_at IS NULL) reports_count
+                      FROM project_parts pp WHERE pp.project_id IN ({q}) {'' if include_deleted else 'AND pp.deleted_at IS NULL'}
+                      ORDER BY pp.sort_order, pp.id""", tuple(pids)):
+        out.setdefault(p["project_id"], []).append(p)
+    return out
+
+
 @bp.get("/projects")
 @login_required
 def list_projects():
@@ -32,23 +49,70 @@ def list_projects():
     items = rows(f"""SELECT p.*, (SELECT COUNT(*) FROM reports r WHERE r.project_id=p.id AND r.deleted_at IS NULL) reports_count,
                             (SELECT MAX(test_date) FROM reports r WHERE r.project_id=p.id AND r.deleted_at IS NULL) last_test
                      FROM projects p {'' if inc else 'WHERE p.deleted_at IS NULL'} ORDER BY p.active DESC, p.name""")
+    parts = _parts_for([p["id"] for p in items])
+    for p in items:
+        p["parts"] = parts.get(p["id"], [])
     return jsonify(items=items)
 
 
 def _project_values(d):
-    return (d.get("code"), (d.get("name") or "").strip(), d.get("client"), d.get("contractor"), d.get("consultant"),
-            d.get("location"), d.get("start_date") or None, d.get("end_date") or None, d.get("notes"),
-            1 if d.get("active", True) else 0)
+    out = []
+    for k in PROJECT_COLS:
+        v = d.get(k)
+        if k == "active":
+            v = 1 if d.get("active", True) else 0
+        elif k in ("start_date", "end_date"):
+            v = v or None
+        elif isinstance(v, str):
+            v = v.strip() or None
+        out.append(v)
+    return tuple(out)
+
+
+def _sync_parts(pid, parts):
+    """پاشەکەوتکردنی لیستی تاوەر/بەشەکان: نوێ زیاد دەکرێت، هەبوو نوێ دەکرێتەوە،
+    ئەوەی لە لیست نەماوە: ئەگەر بەکارهاتبێت → سڕینەوەی نەرم، ئەگەرنا سڕینەوە."""
+    if parts is None:
+        return
+    keep = set()
+    for i, x in enumerate(parts):
+        name = (x.get("name") or "").strip()
+        if not name:
+            continue
+        kind = x.get("kind") if x.get("kind") in PART_KINDS else "tower"
+        active = 1 if x.get("active", True) else 0
+        if x.get("id") and row("SELECT id FROM project_parts WHERE id=? AND project_id=?", (x["id"], pid)):
+            execute("UPDATE project_parts SET name=?, kind=?, active=?, sort_order=?, notes=?, deleted_at=NULL, updated_at=? WHERE id=?",
+                    (name, kind, active, i, x.get("notes"), now(), x["id"]))
+            keep.add(x["id"])
+        else:
+            keep.add(execute("INSERT INTO project_parts(project_id, kind, name, notes, active, sort_order, created_at) VALUES(?,?,?,?,?,?,?)",
+                             (pid, kind, name, x.get("notes"), active, i, now())))
+    for p in rows("SELECT id FROM project_parts WHERE project_id=? AND deleted_at IS NULL", (pid,)):
+        if p["id"] in keep:
+            continue
+        used = scalar("SELECT COUNT(*) FROM reports WHERE part_id=?", (p["id"],)) + scalar("SELECT COUNT(*) FROM cases WHERE part_id=?", (p["id"],))
+        if used:
+            execute("UPDATE project_parts SET deleted_at=?, active=0 WHERE id=?", (now(), p["id"]))
+        else:
+            execute("DELETE FROM project_parts WHERE id=?", (p["id"],))
 
 
 @bp.post("/projects")
-@require("projects.manage")
+@require("projects.manage", "reports.create")
 def create_project():
     d = body()
     if not (d.get("name") or "").strip():
         return jsonify(error="name_required"), 400
-    pid = execute("""INSERT INTO projects(code,name,client,contractor,consultant,location,start_date,end_date,notes,active,created_at)
-                     VALUES(?,?,?,?,?,?,?,?,?,?,?)""", _project_values(d) + (now(),))
+    if not has_perm("projects.manage"):
+        # زیادکردنی خێرا لە فۆرمی ڕاپۆرت: تەنها ناو
+        d = {"name": d["name"], "reuse_existing": True}
+    dup = row("SELECT id FROM projects WHERE LOWER(TRIM(name))=LOWER(TRIM(?)) AND deleted_at IS NULL", (d["name"],))
+    if dup and d.get("reuse_existing"):
+        return jsonify(id=dup["id"], existed=True)
+    cols = ",".join(PROJECT_COLS)
+    pid = execute(f"INSERT INTO projects({cols},created_at) VALUES({','.join('?' * len(PROJECT_COLS))},?)", _project_values(d) + (now(),))
+    _sync_parts(pid, d.get("parts"))
     audit("create", "project", pid, {"name": d.get("name")})
     return jsonify(id=pid)
 
@@ -57,14 +121,39 @@ def create_project():
 @require("projects.manage")
 def update_project(pid):
     d = body()
-    if not row("SELECT id FROM projects WHERE id=?", (pid,)):
+    cur = row("SELECT * FROM projects WHERE id=?", (pid,))
+    if not cur:
         return jsonify(error="not_found"), 404
-    if not (d.get("name") or "").strip():
+    merged = {k: cur.get(k) for k in PROJECT_COLS}
+    merged.update({k: d[k] for k in PROJECT_COLS if k in d})
+    if not (merged.get("name") or "").strip():
         return jsonify(error="name_required"), 400
-    execute("""UPDATE projects SET code=?,name=?,client=?,contractor=?,consultant=?,location=?,start_date=?,end_date=?,notes=?,active=?,
-               updated_at=? WHERE id=?""", _project_values(d) + (now(), pid))
-    audit("update", "project", pid, d)
+    sets = ",".join(f"{k}=?" for k in PROJECT_COLS)
+    execute(f"UPDATE projects SET {sets}, updated_at=? WHERE id=?", _project_values(merged) + (now(), pid))
+    _sync_parts(pid, d.get("parts"))
+    audit("update", "project", pid, {k: v for k, v in d.items() if k != "parts"})
     return jsonify(ok=True)
+
+
+@bp.post("/projects/<int:pid>/parts")
+@require("projects.manage", "reports.create")
+def add_part(pid):
+    """زیادکردنی خێرای تاوەر/بەش لە ناو فۆرمی ڕاپۆرت."""
+    d = body()
+    name = (d.get("name") or "").strip()
+    if not name:
+        return jsonify(error="name_required"), 400
+    if not row("SELECT id FROM projects WHERE id=? AND deleted_at IS NULL", (pid,)):
+        return jsonify(error="not_found"), 404
+    ex = row("SELECT id FROM project_parts WHERE project_id=? AND LOWER(TRIM(name))=LOWER(?) AND deleted_at IS NULL", (pid, name))
+    if ex:
+        return jsonify(id=ex["id"], existed=True)
+    kind = d.get("kind") if d.get("kind") in PART_KINDS else "tower"
+    order = (scalar("SELECT MAX(sort_order) FROM project_parts WHERE project_id=?", (pid,)) or 0) + 1
+    nid = execute("INSERT INTO project_parts(project_id, kind, name, active, sort_order, created_at) VALUES(?,?,?,?,?,?)",
+                  (pid, kind, name, 1, order, now()))
+    audit("create", "project_part", nid, {"project_id": pid, "name": name})
+    return jsonify(id=nid)
 
 
 @bp.delete("/projects/<int:pid>")
@@ -73,10 +162,11 @@ def delete_project(pid):
     p = row("SELECT * FROM projects WHERE id=?", (pid,))
     if not p:
         return jsonify(error="not_found"), 404
-    used = scalar("SELECT COUNT(*) FROM reports WHERE project_id=?", (pid,))
+    used = scalar("SELECT COUNT(*) FROM reports WHERE project_id=?", (pid,)) + scalar("SELECT COUNT(*) FROM cases WHERE project_id=?", (pid,))
     if used:
         execute("UPDATE projects SET deleted_at=?, active=0 WHERE id=?", (now(), pid))
     else:
+        execute("DELETE FROM project_parts WHERE project_id=?", (pid,))
         execute("DELETE FROM projects WHERE id=?", (pid,))
     audit("delete", "project", pid, {"name": p["name"], "soft": bool(used)})
     return jsonify(ok=True, soft=bool(used))

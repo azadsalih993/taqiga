@@ -28,11 +28,16 @@ BASIC_FIELDS = {
     "sample_date": ["sampling date", "sample date", "بەرواری نموونە", "تاريخ النموذج", "تاريخ أخذ النموذج", "sample_date"],
     "sample_no": ["sample no", "sample number", "sample id", "ژمارەی نموونە", "رقم النموذج", "sample_no"],
     "location": ["location", "شوێن", "الموقع", "المكان"],
-    "element": ["element", "structural element", "بەشی بیناسازی", "ئێلێمێنت", "العنصر", "العنصر الإنشائي"],
+    "element": ["element", "structural element", "concrete element", "بڕگەی کۆنکرێتی", "بڕگە", "بەشی بیناسازی", "ئێلێمێنت", "العنصر", "العنصر الإنشائي"],
     "supplier": ["supplier", "source", "دابینکەر", "سەرچاوە", "المورد", "المصدر"],
     "technician": ["technician", "tested by", "تەکنیکار", "فاحص", "الفني", "الفاحص"],
     "project": ["project", "project name", "پڕۆژە", "المشروع", "اسم المشروع"],
     "notes": ["notes", "remarks", "تێبینی", "ملاحظات"],
+    "part": ["tower", "block", "section", "تاوەر", "بلۆک", "بەشی پڕۆژە", "البرج", "القسم", "البلوك"],
+    "supervisor_company": ["supervising company", "supervision company", "کۆمپانیای سەرپەرشتیار", "الشركة المشرفة"],
+    "design_office": ["engineering office", "consultant", "design office", "نووسینگەی ئەندازیاری", "المكتب الهندسي", "الاستشاري"],
+    "supervisor_engineer": ["supervising engineer", "supervisor engineer", "site engineer", "ئەندازیاری سەرپەرشتیار", "المهندس المشرف"],
+    "office_engineer": ["office engineer", "ئەندازیاری نووسینگە", "مهندس المكتب"],
 }
 
 

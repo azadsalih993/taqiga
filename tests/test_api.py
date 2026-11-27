@@ -549,3 +549,57 @@ def test_partial_update_keeps_other_values(client):
     assert r2["test_date"] == "2026-01-05" and r2["sample_no"] == "S1" and r2["data"]["mdd"] == 2.1 and r2["result"] == "pass"
     r3 = put(client, f"/api/reports/{r['id']}", {"data": {"cbr_95": 5}}).json["item"]
     assert r3["data"]["mdd"] == 2.1 and r3["result"] == "fail"
+
+
+def test_project_parts_and_report_header(client):
+    r = post(client, "/api/projects", {"name": "Tower City", "supervisor_company": "SupCo", "design_office": "Office X",
+                                       "parts": [{"name": "T1", "kind": "tower"}, {"name": "Basement", "kind": "branch"}]})
+    pid = r.json["id"]
+    proj = next(p for p in client.get("/api/projects").json["items"] if p["id"] == pid)
+    assert [p["name"] for p in proj["parts"]] == ["T1", "Basement"]
+    assert proj["supervisor_company"] == "SupCo" and "client" in proj
+    # زیادکردنی خێرا (دووبارە نابێتەوە)
+    t2 = post(client, f"/api/projects/{pid}/parts", {"name": "T2"}).json["id"]
+    assert post(client, f"/api/projects/{pid}/parts", {"name": "t2"}).json["existed"] is True
+    # ڕاپۆرت بە تاوەر و زانیاری سەرپەرشتی
+    t = cube_type(client)
+    rep = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01", "project_id": pid, "part_id": t2,
+                                        "element": "Slab L3", "supervisor_company": "SupCo", "design_office": "Office X",
+                                        "supervisor_engineer": "Eng. A", "office_engineer": "Eng. B"}).json["item"]
+    assert rep["part_name"] == "T2" and rep["supervisor_engineer"] == "Eng. A"
+    # تاوەری پڕۆژەیەکی تر قبوڵ ناکرێت
+    other = post(client, "/api/projects", {"name": "Other", "parts": [{"name": "X"}]}).json["id"]
+    xid = next(p for p in client.get("/api/projects").json["items"] if p["id"] == other)["parts"][0]["id"]
+    bad = put(client, f"/api/reports/{rep['id']}", {"part_id": xid}).json["item"]
+    assert bad["part_id"] is None
+    # فلتەر و گەڕان
+    put(client, f"/api/reports/{rep['id']}", {"part_id": t2})
+    assert client.get(f"/api/reports?part_id={t2}").json["total"] == 1
+    assert client.get("/api/reports?q=Eng.+B").json["total"] == 1
+    s = client.get(f"/api/reports/suggestions?project_id={pid}").json
+    assert "SupCo" in s["supervisor_company"] and "Slab L3" in s["element"]
+    # لابردنی تاوەری بەکارهاتوو ← سڕینەوەی نەرم، ڕاپۆرت ناوەکەی دەپارێزێت
+    put(client, f"/api/projects/{pid}", {"parts": [{"name": "T1", "id": proj["parts"][0]["id"]}]})
+    proj = next(p for p in client.get("/api/projects").json["items"] if p["id"] == pid)
+    assert [p["name"] for p in proj["parts"]] == ["T1"] and proj["name"] == "Tower City"
+    assert client.get(f"/api/reports/{rep['id']}").json["item"]["part_name"] == "T2"
+    # هەناردەی Excel
+    assert client.get("/api/reports/export.xlsx?lang=ku").status_code == 200
+
+
+def test_backup_folder_change(client, tmp_path):
+    paths = client.app_.config["PATHS"]
+    post(client, "/api/backup", {"note": "x"})
+    new = str(tmp_path / "MyBackups")
+    r = put(client, "/api/backup/folder", {"path": new, "move_existing": True})
+    assert r.status_code == 200 and r.json["moved"] >= 1
+    assert paths.backups == new and any(f.endswith(".zip") for f in os.listdir(new))
+    assert client.get("/api/backup").json["folder"] == new
+    post(client, "/api/backup", {"note": "y"})
+    assert len([f for f in os.listdir(new) if f.endswith(".zip")]) >= 2
+    # فۆڵدەری بەردەست نەبوو ← بنەڕەت
+    with open(paths.backup_location_file, "w") as f:
+        f.write("\0bad")
+    assert paths.backups == paths.default_backups
+    r = put(client, "/api/backup/folder", {"path": ""})
+    assert r.json["custom_folder"] is None

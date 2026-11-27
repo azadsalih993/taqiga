@@ -128,8 +128,8 @@ def _enrich(items):
 
 
 def _base():
-    return """SELECT c.*, p.name project_name, p.code project_code FROM cases c
-              LEFT JOIN projects p ON p.id=c.project_id WHERE c.deleted_at IS NULL"""
+    return """SELECT c.*, p.name project_name, p.code project_code, pp.name part_name FROM cases c
+              LEFT JOIN projects p ON p.id=c.project_id LEFT JOIN project_parts pp ON pp.id=c.part_id WHERE c.deleted_at IS NULL"""
 
 
 def _event(con, cid, event, details=None):
@@ -182,7 +182,7 @@ def list_cases():
 def alerts():
     """بۆ داشبۆرد، لیستی لاتەنیشت و پەنجەرەی بیرخستنەوە."""
     items = _enrich(rows(_base() + " AND c.closed_at IS NULL ORDER BY c.pour_date"))
-    pick = lambda c: {k: c[k] for k in ("id", "case_no", "pour_date", "element", "location", "project_name", "stage", "alert",  # noqa
+    pick = lambda c: {k: c[k] for k in ("id", "case_no", "pour_date", "element", "location", "project_name", "part_name", "stage", "alert",  # noqa
                                          "due_date", "remind_date", "days_overdue", "days_to_due", "age_days")}
     overdue = [pick(c) for c in items if c["alert"] == "overdue"]
     due = [pick(c) for c in items if c["alert"] in ("due", "soon")]
@@ -214,7 +214,8 @@ def get_case(cid):
 def _values(d):
     return (to_int(d.get("project_id")), d.get("pour_date"), (d.get("element") or "").strip() or None,
             (d.get("location") or "").strip() or None, to_float(d.get("spec_strength")), to_float(d.get("volume")),
-            (d.get("supplier") or "").strip() or None, (d.get("cube_id") or "").strip() or None, d.get("notes"))
+            (d.get("supplier") or "").strip() or None, (d.get("cube_id") or "").strip() or None, d.get("notes"),
+            to_int(d.get("part_id")) if d.get("project_id") else None)
 
 
 def _valid_date(s):
@@ -239,7 +240,7 @@ def create_case():
             seq = next_counter(con, f"case:{year}")
             no = f"POUR-{year}-{seq:04d}"
         cid = con.execute("""INSERT INTO cases(case_no, project_id, pour_date, element, location, spec_strength, volume, supplier,
-                             cube_id, notes, created_by, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                             cube_id, notes, part_id, created_by, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                           (no,) + _values(d) + (current_user()["id"], now(), now())).lastrowid
         _event(con, cid, "created", {"pour_date": d["pour_date"]})
     audit("create", "case", cid, {"case_no": no})
@@ -257,7 +258,7 @@ def update_case(cid):
         return jsonify(error="validation", fields={"pour_date": "required"}), 422
     with transaction() as con:
         con.execute("""UPDATE cases SET project_id=?, pour_date=?, element=?, location=?, spec_strength=?, volume=?, supplier=?,
-                       cube_id=?, notes=?, updated_at=? WHERE id=?""", _values(d) + (now(), cid))
+                       cube_id=?, notes=?, part_id=?, updated_at=? WHERE id=?""", _values(d) + (now(), cid))
         _event(con, cid, "updated")
     audit("update", "case", cid, d)
     return jsonify(item=_get(cid))

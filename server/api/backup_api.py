@@ -39,7 +39,10 @@ def list_all():
     paths = _paths()
     items = bk.list_backups(paths)
     sched = getattr(current_app, "scheduler", None)
-    return jsonify(items=items, folder=paths.backups, last=bk.last_backup_time(paths),
+    return jsonify(items=items, folder=paths.backups, default_folder=paths.default_backups,
+                   custom_folder=paths.custom_backup_dir(),
+                   custom_unavailable=bool(paths.custom_backup_dir()) and paths.backups == paths.default_backups,
+                   can_pick=bool(current_app.config.get("WEBVIEW_WINDOW")), last=bk.last_backup_time(paths),
                    interval_hours=get_setting("backup_interval_hours", 24), auto=get_setting("backup_auto_enabled", True),
                    mirror_dirs=get_setting("backup_mirror_dirs", []), scheduler_error=sched.last_error if sched else None)
 
@@ -155,3 +158,61 @@ def export_all():
     audit("export_all", "backup", None, {"count": len(items)})
     return send_file(buf, as_attachment=True, download_name=f"lab_full_export_{datetime.now():%Y%m%d}.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+# ------------------------------------------------------------------ فۆڵدەری باکئەپ
+@bp.put("/folder")
+@require("backup.restore")
+def set_folder():
+    """گۆڕینی فۆڵدەری سەرەکی باکئەپ. path بەتاڵ = گەڕانەوە بۆ بنەڕەت."""
+    d = body()
+    paths = _paths()
+    new = (d.get("path") or "").strip().strip('"')
+    old = paths.backups
+    if new:
+        new = os.path.abspath(os.path.expanduser(new))
+        try:
+            os.makedirs(new, exist_ok=True)
+            probe = os.path.join(new, ".write_test_" + uuid.uuid4().hex)
+            with open(probe, "w") as f:
+                f.write("ok")
+            os.remove(probe)
+        except (OSError, ValueError) as e:
+            return jsonify(error="folder_not_writable", detail=str(e)), 400
+        if os.path.normcase(new) == os.path.normcase(paths.default_backups):
+            new = ""
+    moved, failed = 0, []
+    target = new or paths.default_backups
+    if d.get("move_existing", True) and os.path.normcase(os.path.abspath(old)) != os.path.normcase(os.path.abspath(target)):
+        for f in os.listdir(old):
+            if NAME_RE.match(f):
+                try:
+                    dest = os.path.join(target, f)
+                    if not os.path.exists(dest):
+                        shutil.copy2(os.path.join(old, f), dest)
+                        if bk.sha256_file(dest) != bk.sha256_file(os.path.join(old, f)):
+                            raise IOError("checksum mismatch")
+                    os.remove(os.path.join(old, f))
+                    moved += 1
+                except Exception as e:  # noqa: BLE001
+                    failed.append(f"{f}: {e}")
+    paths.set_backup_dir(new)
+    audit("update", "backup_folder", None, {"from": old, "to": paths.backups, "moved": moved})
+    return jsonify(folder=paths.backups, custom_folder=paths.custom_backup_dir(), moved=moved, failed=failed)
+
+
+@bp.post("/pick-folder")
+@require("backup.restore")
+def pick_folder():
+    """پەنجەرەی هەڵبژاردنی فۆڵدەری ویندۆز (تەنها لە پەنجەرەی بەرنامەکە)."""
+    win = current_app.config.get("WEBVIEW_WINDOW")
+    if not win or request.remote_addr not in ("127.0.0.1", "::1"):
+        return jsonify(error="not_available"), 501
+    try:
+        import webview
+        res = win.create_file_dialog(webview.FOLDER_DIALOG, directory=_paths().backups)
+    except Exception as e:  # noqa: BLE001
+        return jsonify(error="not_available", detail=str(e)), 501
+    if not res:
+        return jsonify(path=None)
+    return jsonify(path=res[0] if isinstance(res, (list, tuple)) else res)

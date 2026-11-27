@@ -11,7 +11,7 @@ import sys
 import secrets
 
 APP_NAME = "ConstructionLab"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 
 
 def app_base_dir():
@@ -47,12 +47,48 @@ class Paths:
         self.root = root or data_dir()
         self.db = os.path.join(self.root, "lab.db")
         self.attachments = os.path.join(self.root, "attachments")
-        self.backups = os.path.join(self.root, "backups")
+        self.default_backups = os.path.join(self.root, "backups")
         self.branding = os.path.join(self.root, "branding")
         self.tmp = os.path.join(self.root, "tmp")
         self.logs = os.path.join(self.root, "logs")
-        for p in (self.attachments, self.backups, self.branding, self.tmp, self.logs):
+        for p in (self.attachments, self.default_backups, self.branding, self.tmp, self.logs):
             os.makedirs(p, exist_ok=True)
+
+    # ---- فۆڵدەری باکئەپ (دەتوانرێت بگۆڕدرێت) ----
+    @property
+    def backup_location_file(self):
+        return os.path.join(self.root, "backup_location.txt")
+
+    def custom_backup_dir(self):
+        try:
+            with open(self.backup_location_file, encoding="utf-8") as f:
+                v = f.read().strip()
+            return v or None
+        except OSError:
+            return None
+
+    @property
+    def backups(self):
+        """فۆڵدەری باکئەپی سەرەکی. ئەگەر فۆڵدەرێکی تایبەت دیاری کرابێت و بەردەست بێت ئەوە،
+        ئەگەرنا (بۆ نموونە فلاشەکە لابراوە) فۆڵدەری بنەڕەتی."""
+        c = self.custom_backup_dir()
+        if c:
+            try:
+                os.makedirs(c, exist_ok=True)
+                return c
+            except (OSError, ValueError):
+                pass
+        return self.default_backups
+
+    def set_backup_dir(self, path):
+        if not path:
+            try:
+                os.remove(self.backup_location_file)
+            except OSError:
+                pass
+            return
+        with open(self.backup_location_file, "w", encoding="utf-8") as f:
+            f.write(path)
 
     def secret_key(self):
         """کلیلی نهێنی سێشن — یەکجار دروست دەکرێت و هەڵدەگیرێت."""

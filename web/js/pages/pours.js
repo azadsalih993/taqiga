@@ -22,12 +22,14 @@
 
   /* ---------------- modal: ڕشتنی نوێ / دەستکاری ---------------- */
   function pourModal(c, done) {
-    const d = Object.assign({ pour_date: App.today(), project_id: null, element: "", location: "", spec_strength: "", volume: "", supplier: "", cube_id: "", notes: "" }, c || {});
+    const d = Object.assign({ pour_date: App.today(), project_id: null, part_id: null, element: "", location: "", spec_strength: "", volume: "", supplier: "", cube_id: "", notes: "" }, c || {});
     const inp = (k, attrs) => h("input", Object.assign({ type: "text", value: d[k] ?? "", oninput: (e) => (d[k] = e.target.value) }, attrs || {}));
+    const partBox = h("div", C.partPicker(d.project_id, d.part_id, (x) => (d.part_id = x)));
     const md = App.modal({ title: c ? t("pours.edit") : t("pours.new"), size: "lg",
       body: h("div.form-grid",
-        h("div.field.w-half", h("label.lbl", t("report.project")), C.projectSelect(d.project_id, (v) => (d.project_id = v))),
-        App.field(t("pours.pour_date"), inp("pour_date", { type: "date" }), { cls: "w-half", req: true, hint: t("pours.pour_date_hint", { a: App.state.critValues.POUR_CUBE_DUE_DAYS, b: App.state.critValues.POUR_REMIND_DAYS }) }),
+        h("div.field.w-half", h("label.lbl", t("report.project")), C.projectPicker(d.project_id, (v) => { d.project_id = v; d.part_id = null; App.clear(partBox).appendChild(C.partPicker(v, null, (x) => (d.part_id = x))); })),
+        h("div.field.w-half", h("label.lbl", t("report.part")), partBox),
+        App.field(t("pours.pour_date"), inp("pour_date", { type: "date" }), { cls: "w-third", req: true, hint: t("pours.pour_date_hint", { a: App.state.critValues.POUR_CUBE_DUE_DAYS, b: App.state.critValues.POUR_REMIND_DAYS }) }),
         App.field(t("report.element"), inp("element", { list: "pour-elements", placeholder: "Foundation / Slab / Column…" }), { cls: "w-third" }),
         App.field(t("report.location"), inp("location", { placeholder: "T2, Block A, 3rd floor…" }), { cls: "w-third" }),
         App.field(t("pours.spec"), h("div.input-group", inp("spec_strength", { inputmode: "decimal", class: "num" }), h("span.addon", "MPa")), { cls: "w-third" }),
@@ -73,7 +75,7 @@
         h("tbody", d.items.map((c) => h("tr.clickable", { onclick: () => App.go("#/pours/" + c.id), style: c.alert === "overdue" ? { background: "color-mix(in srgb, var(--bad-soft) 55%, transparent)" } : null },
           h("td", h("b.ltr", c.case_no)),
           h("td.num", c.pour_date),
-          h("td.small", c.project_name || "—"),
+          h("td.small", c.project_name || "—", c.part_name ? h("div.faint", c.part_name) : null),
           h("td.small", [c.element, c.location].filter(Boolean).join(" · ") || "—"),
           h("td.num", c.spec_strength != null ? c.spec_strength + " MPa" : "—"),
           h("td.num", c.stage === "closed" ? "—" : t("pours.n_days", { n: c.age_days })),
@@ -218,14 +220,14 @@
             if (!(await App.confirm({ message: t("pours.delete_confirm"), danger: true }))) return;
             await App.del("/api/cases/" + c.id); App.updateCaseAlerts(); App.go("#/pours");
           } }, icon("trash-2")) : null],
-        [c.project_name, c.element, c.location].filter(Boolean).join(" · ")),
+        [c.project_name, c.part_name, c.element, c.location].filter(Boolean).join(" · ")),
       stepper, actionCard, earlyCard,
       h("div.grid", { style: { gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr)", marginTop: "16px" } },
         h("div.stack", { style: { gap: "16px" } }, reportsCard, designerCard, filesCard, timeline),
         h("div.card", h("div.card-head", h("h3", icon("info", "sm"), t("form.basic_info"))), h("div.card-body", h("div.stack",
           info(t("pours.pour_date"), h("span.num", c.pour_date)), info(t("pours.age"), t("pours.n_days", { n: c.age_days })),
           info(t("pours.due"), h("span.num", c.due_date)), info(t("pours.remind"), h("span.num", c.remind_date)),
-          info(t("report.project"), c.project_name), info(t("report.element"), c.element), info(t("report.location"), c.location),
+          info(t("report.project"), c.project_name), info(t("report.part"), c.part_name), info(t("report.element"), c.element), info(t("report.location"), c.location),
           info(t("pours.spec"), c.spec_strength != null ? c.spec_strength + " MPa" : null), info(t("pours.volume"), c.volume != null ? c.volume + " m³" : null),
           info(t("report.supplier"), c.supplier), info(t("pours.cube_id"), c.cube_id),
           c.notes ? info(t("report.notes"), h("div", { style: { whiteSpace: "pre-wrap" } }, c.notes)) : null)))));

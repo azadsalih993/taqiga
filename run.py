@@ -110,8 +110,9 @@ def main():
     if not args.browser:
         try:
             import webview  # pywebview
-            webview.create_window("Construction Lab — تاقیگەی مەوادی بیناسازی", url, width=1400, height=900,
-                                  min_size=(1000, 650), confirm_close=False, text_select=True)
+            win = webview.create_window("Construction Lab — تاقیگەی مەوادی بیناسازی", url, width=1400, height=900,
+                                        min_size=(1000, 650), confirm_close=False, text_select=True)
+            app.config["WEBVIEW_WINDOW"] = win  # بۆ پەنجەرەی هەڵبژاردنی فۆڵدەر
             window_ok = True
             webview.start(private_mode=False)
         except ImportError:
