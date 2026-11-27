@@ -1,0 +1,461 @@
+{
+  "format": "lab-test-type",
+  "version": 2,
+  "type": {
+    "code": "CUBE",
+    "color": "#2563eb",
+    "category": "Concrete / کۆنکریت",
+    "standard": "IQS 348/2017 & 274/1992",
+    "name_ku": "بەهێزی پەستانی کۆنکریت (موکەعەب)",
+    "name_en": "Concrete Compressive Strength — Cube Test",
+    "name_ar": "مقاومة الانضغاط للخرسانة — فحص المكعبات",
+    "description": "Based on Slemani Construction Laboratory final report (Cube test). Groups: average ≥ Spec − 3, Total average ≥ Spec + 3 (as printed on the report).",
+    "fields": [
+      {
+        "key": "lab_report_no",
+        "label_ku": "ژمارەی ڕاپۆرتی تاقیگە",
+        "label_en": "Lab Report Number",
+        "label_ar": "رقم تقرير المختبر",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third",
+        "help": "بۆ نموونە 15866-26"
+      },
+      {
+        "key": "letter_no",
+        "label_ku": "ژمارەی نووسراو",
+        "label_en": "Letter No.",
+        "label_ar": "رقم الكتاب",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "date_of_issue",
+        "label_ku": "بەرواری نووسراو",
+        "label_en": "Date of Issue",
+        "label_ar": "تاريخ الإصدار",
+        "type": "date",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "report_date",
+        "label_ku": "بەرواری ڕاپۆرت",
+        "label_en": "Report Date",
+        "label_ar": "تاريخ التقرير",
+        "type": "date",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "addressed_to",
+        "label_ku": "بۆ (TO)",
+        "label_en": "To",
+        "label_ar": "إلى",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "associated_party",
+        "label_ku": "لایەنی پەیوەندیدار",
+        "label_en": "Associated Party",
+        "label_ar": "الجهة المعنية",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "project_supervisor",
+        "label_ku": "سەرپەرشتیاری پڕۆژە",
+        "label_en": "Project Supervisor",
+        "label_ar": "مشرف المشروع",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "payment_person",
+        "label_ku": "پارەدەر",
+        "label_en": "Payment Person",
+        "label_ar": "الجهة الدافعة",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "tests_requested",
+        "label_ku": "جۆری فەحسەکان (Type of Test)",
+        "label_en": "Type of Test",
+        "label_ar": "نوع الفحص",
+        "type": "multiselect",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "full",
+        "options": [
+          "Compressive Strength",
+          "Density"
+        ]
+      },
+      {
+        "key": "concrete_type",
+        "label_ku": "جۆری کۆنکریت",
+        "label_en": "Concrete Type",
+        "label_ar": "نوع الخرسانة",
+        "type": "select",
+        "section": "زانیاری کیوب",
+        "width": "third",
+        "options": [
+          "Reinforced concrete",
+          "Plain concrete",
+          "Lean concrete",
+          "Precast concrete"
+        ],
+        "default_value": "Reinforced concrete"
+      },
+      {
+        "key": "spec_strength",
+        "label_ku": "سپێسیفیکەیشن (بەهێزی داواکراو)",
+        "label_en": "Specification",
+        "label_ar": "المواصفة (المقاومة المطلوبة)",
+        "type": "number",
+        "unit": "MPa",
+        "decimals": 1,
+        "required": 1,
+        "section": "زانیاری کیوب",
+        "width": "third",
+        "min_value": 5,
+        "max_value": 120
+      },
+      {
+        "key": "design_age",
+        "label_ku": "تەمەنی دیزاین",
+        "label_en": "Design Age",
+        "label_ar": "عمر التصميم",
+        "type": "select",
+        "options": [
+          "7",
+          "28",
+          "56",
+          "90"
+        ],
+        "default_value": "28",
+        "unit": "day",
+        "section": "زانیاری کیوب",
+        "width": "third"
+      },
+      {
+        "key": "casting_date",
+        "label_ku": "بەرواری داڕشتن",
+        "label_en": "Casting Date",
+        "label_ar": "تاريخ الصب",
+        "type": "date",
+        "section": "زانیاری کیوب",
+        "width": "third"
+      },
+      {
+        "key": "cube_age",
+        "label_ku": "تەمەنی کیوب",
+        "label_en": "Cube Age",
+        "label_ar": "عمر المكعب",
+        "type": "number",
+        "unit": "day",
+        "decimals": 0,
+        "section": "زانیاری کیوب",
+        "width": "third",
+        "help": "ئەگەر لە IQ_CUBE_MAX_AGE زیاتر بێت، ڕێنمایی 10086 جێبەجێ دەبێت"
+      },
+      {
+        "key": "cube_id",
+        "label_ku": "ناسنامەی کیوب (Cube ID)",
+        "label_en": "Cube ID",
+        "label_ar": "رمز المكعب",
+        "type": "text",
+        "section": "زانیاری کیوب",
+        "width": "third"
+      },
+      {
+        "key": "cube_size",
+        "label_ku": "قەبارەی کیوب",
+        "label_en": "Cube Size",
+        "label_ar": "حجم المكعب",
+        "type": "number",
+        "unit": "mm",
+        "decimals": 0,
+        "default_value": "150",
+        "section": "زانیاری کیوب",
+        "width": "third",
+        "help": "بۆ حیسابی چڕی و بەهێزی ڕاستەوخۆ"
+      },
+      {
+        "key": "test_methods",
+        "label_ku": "ڕێگای فەحس",
+        "label_en": "Test Methods",
+        "label_ar": "طرق الفحص",
+        "type": "text",
+        "default_value": "IQS 348/2017 & 274/1992",
+        "section": "زانیاری کیوب",
+        "width": "third"
+      },
+      {
+        "key": "cubes",
+        "label_ku": "ئەنجامی کیوبەکان",
+        "label_en": "Result of Test (Cubes)",
+        "label_ar": "نتائج المكعبات",
+        "type": "table",
+        "width": "full",
+        "section": "ئەنجامی کیوبەکان",
+        "options": {
+          "rows": 12,
+          "show_avg": true,
+          "columns": [
+            {
+              "key": "cube_no",
+              "label_ku": "ژمارەی کیوب",
+              "label_en": "Cube Number",
+              "label_ar": "رقم المكعب",
+              "type": "number",
+              "decimals": 0
+            },
+            {
+              "key": "group",
+              "label_ku": "ژمارەی گروپ",
+              "label_en": "Cube Group Number",
+              "label_ar": "رقم المجموعة",
+              "type": "number",
+              "decimals": 0
+            },
+            {
+              "key": "weight",
+              "label_ku": "کێش",
+              "label_en": "Cube Weight",
+              "label_ar": "وزن المكعب",
+              "type": "number",
+              "unit": "kg",
+              "decimals": 3
+            },
+            {
+              "key": "density",
+              "label_ku": "چڕی",
+              "label_en": "Cube Density",
+              "label_ar": "كثافة المكعب",
+              "type": "formula",
+              "unit": "kg/m³",
+              "decimals": 0,
+              "formula": "weight / (cube_size / 1000) ^ 3"
+            },
+            {
+              "key": "load",
+              "label_ku": "زۆرترین بارستایی شکان",
+              "label_en": "Max Breaking Load",
+              "label_ar": "أقصى حمل كسر",
+              "type": "number",
+              "unit": "kN",
+              "decimals": 1
+            },
+            {
+              "key": "strength",
+              "label_ku": "بەهێزی پەستان (ڕاستکراوە بۆ ٢٨ ڕۆژ)",
+              "label_en": "Compressive Strength (corrected to 28 days)",
+              "label_ar": "مقاومة الانضغاط (مصححة إلى 28 يوم)",
+              "type": "number",
+              "unit": "MPa",
+              "decimals": 1
+            },
+            {
+              "key": "raw_strength",
+              "label_ku": "بەهێزی ڕاستەوخۆ (بێ ڕاستکردنەوە)",
+              "label_en": "Direct Strength (uncorrected)",
+              "label_ar": "المقاومة المباشرة (غير مصححة)",
+              "type": "formula",
+              "unit": "MPa",
+              "decimals": 1,
+              "formula": "load * 1000 / cube_size ^ 2"
+            }
+          ]
+        }
+      },
+      {
+        "key": "groups",
+        "label_ku": "ئەنجامی گروپەکان",
+        "label_en": "Result of Test (Groups)",
+        "label_ar": "نتائج المجموعات",
+        "type": "table",
+        "width": "full",
+        "section": "ئەنجامی گروپەکان",
+        "help": "خۆکار — لە ستوونی «ژمارەی گروپ» ی خشتەی کیوبەکان دروست دەکرێت",
+        "options": {
+          "rows": 0,
+          "show_avg": false,
+          "auto_rows_from": "cubes.group",
+          "columns": [
+            {
+              "key": "group_no",
+              "label_ku": "گروپ",
+              "label_en": "Cube Group",
+              "label_ar": "المجموعة",
+              "type": "number",
+              "decimals": 0
+            },
+            {
+              "key": "n",
+              "label_ku": "ژمارەی کیوب",
+              "label_en": "Cubes",
+              "label_ar": "عدد المكعبات",
+              "type": "formula",
+              "decimals": 0,
+              "formula": "countif(cubes.strength, cubes.group, group_no)"
+            },
+            {
+              "key": "avg_density",
+              "label_ku": "تێکڕای چڕی",
+              "label_en": "AVG Density",
+              "label_ar": "متوسط الكثافة",
+              "type": "formula",
+              "unit": "kg/m³",
+              "decimals": 0,
+              "formula": "avgif(cubes.weight, cubes.group, group_no) / (cube_size / 1000) ^ 3"
+            },
+            {
+              "key": "avg_strength",
+              "label_ku": "تێکڕای بەهێز",
+              "label_en": "AVG Compressive Strength",
+              "label_ar": "متوسط المقاومة",
+              "type": "formula",
+              "unit": "MPa",
+              "decimals": 1,
+              "formula": "avgif(cubes.strength, cubes.group, group_no)"
+            },
+            {
+              "key": "margin",
+              "label_ku": "جیاوازی لە (Spec − X)",
+              "label_en": "Margin over (Spec − X)",
+              "label_ar": "الفرق عن (المواصفة − X)",
+              "type": "formula",
+              "unit": "MPa",
+              "decimals": 1,
+              "formula": "avg_strength - (spec_strength - IQ_CUBE_GROUP_TOL)",
+              "spec_min": 0
+            }
+          ]
+        }
+      },
+      {
+        "key": "total_avg_density",
+        "label_ku": "کۆی تێکڕای چڕی",
+        "label_en": "Total AVG Density",
+        "label_ar": "إجمالي متوسط الكثافة",
+        "type": "formula",
+        "unit": "kg/m³",
+        "decimals": 0,
+        "formula": "avg(cubes.weight) / (cube_size / 1000) ^ 3",
+        "section": "ئەنجامی کۆتایی (IQ code 1/1987)",
+        "width": "third"
+      },
+      {
+        "key": "total_avg_strength",
+        "label_ku": "کۆی تێکڕای بەهێزی پەستان",
+        "label_en": "Total AVG Compressive Strength",
+        "label_ar": "إجمالي متوسط المقاومة",
+        "type": "formula",
+        "unit": "MPa",
+        "decimals": 1,
+        "formula": "avg(cubes.strength)",
+        "section": "ئەنجامی کۆتایی (IQ code 1/1987)",
+        "width": "third"
+      },
+      {
+        "key": "is_early",
+        "label_ku": "کیوبی زوو (وەک ٧ ڕۆژ)؟ 1=بەڵێ",
+        "label_en": "Early cube (e.g. 7 days)? 1=yes",
+        "label_ar": "مكعب مبكر (مثل 7 أيام)؟ 1=نعم",
+        "type": "formula",
+        "decimals": 0,
+        "formula": "if(cube_age < CUBE_EARLY_MAX_AGE, 1, 0)",
+        "section": "ئەنجامی کۆتایی (IQ code 1/1987)",
+        "width": "third",
+        "help": "کیوبی زوو تەنها بۆ ئاگادارکردنەوەیە؛ پشکنینەکانی ٢٨ ڕۆژ بۆی جێبەجێ ناکرێن"
+      },
+      {
+        "key": "early_pct",
+        "label_ku": "کیوبی زوو: ٪ ی سپێسیفیکەیشن",
+        "label_en": "Early cube: % of Spec",
+        "label_ar": "مكعب مبكر: % من المواصفة",
+        "type": "formula",
+        "unit": "%",
+        "decimals": 1,
+        "formula": "when(is_early == 1, strength_pct)",
+        "spec_min": 65,
+        "spec_min_ref": "CUBE_EARLY_MIN_PCT",
+        "section": "ئەنجامی کۆتایی (IQ code 1/1987)",
+        "width": "third"
+      },
+      {
+        "key": "group_margin",
+        "label_ku": "کەمترین گروپ بەراورد بە (Spec − X)",
+        "label_en": "Weakest group vs (Spec − X)",
+        "label_ar": "أضعف مجموعة مقارنة بـ (المواصفة − X)",
+        "type": "formula",
+        "unit": "MPa",
+        "decimals": 1,
+        "spec_min": 0,
+        "formula": "when(is_early == 0, min(groups.margin))",
+        "section": "ئەنجامی کۆتایی (IQ code 1/1987)",
+        "width": "third",
+        "help": "ئەگەر سالب بێت ← Strength is Not Confirmed"
+      },
+      {
+        "key": "total_margin",
+        "label_ku": "کۆی تێکڕا بەراورد بە (Spec + X)",
+        "label_en": "Total average vs (Spec + X)",
+        "label_ar": "إجمالي المتوسط مقارنة بـ (المواصفة + X)",
+        "type": "formula",
+        "unit": "MPa",
+        "decimals": 1,
+        "spec_min": 0,
+        "formula": "when(is_early == 0, total_avg_strength - (spec_strength + IQ_CUBE_TOTAL_MARGIN))",
+        "section": "ئەنجامی کۆتایی (IQ code 1/1987)",
+        "width": "third",
+        "help": "ئەگەر سالب بێت ← Strength is Not Confirmed"
+      },
+      {
+        "key": "strength_pct",
+        "label_ku": "ڕێژەی بەهێز بە سپێسیفیکەیشن",
+        "label_en": "Strength % of Specification",
+        "label_ar": "نسبة المقاومة إلى المواصفة",
+        "type": "formula",
+        "unit": "%",
+        "decimals": 1,
+        "formula": "total_avg_strength / spec_strength * 100",
+        "section": "ئەنجامی کۆتایی (IQ code 1/1987)",
+        "width": "third"
+      },
+      {
+        "key": "age_result",
+        "label_ku": "ئەنجامی تەمەن",
+        "label_en": "Result of Age",
+        "label_ar": "نتيجة العمر",
+        "type": "select",
+        "section": "ئەنجامی کۆتایی (IQ code 1/1987)",
+        "width": "third",
+        "options": [
+          "Age is Confirmed",
+          "Age is Not Confirmed"
+        ]
+      },
+      {
+        "key": "lab_result",
+        "label_ku": "ئەنجامی تاقیگە (وەک لە ڕاپۆرت)",
+        "label_en": "Lab Result (as printed)",
+        "label_ar": "نتيجة المختبر (كما في التقرير)",
+        "type": "select",
+        "section": "ئەنجامی کۆتایی (IQ code 1/1987)",
+        "width": "half",
+        "options": [
+          "Strength is Confirmed",
+          "Strength is Not Confirmed"
+        ]
+      }
+    ]
+  }
+}

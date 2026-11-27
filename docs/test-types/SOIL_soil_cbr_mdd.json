@@ -1,0 +1,246 @@
+{
+  "format": "lab-test-type",
+  "version": 2,
+  "type": {
+    "code": "SOIL",
+    "color": "#a16207",
+    "category": "Soil / خاک",
+    "standard": "SORB/R6 2003",
+    "name_ku": "فەحسی خاک (مەوادی دانەدار — CBR و MDD)",
+    "name_en": "Granular Material (Soil) — CBR & MDD",
+    "name_ar": "المواد الحبيبية (التربة) — CBR و MDD",
+    "description": "Based on Slemani Construction Laboratory final report (Granular Material).",
+    "fields": [
+      {
+        "key": "lab_report_no",
+        "label_ku": "ژمارەی ڕاپۆرتی تاقیگە",
+        "label_en": "Lab Report Number",
+        "label_ar": "رقم تقرير المختبر",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third",
+        "help": "بۆ نموونە 15866-26"
+      },
+      {
+        "key": "letter_no",
+        "label_ku": "ژمارەی نووسراو",
+        "label_en": "Letter No.",
+        "label_ar": "رقم الكتاب",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "date_of_issue",
+        "label_ku": "بەرواری نووسراو",
+        "label_en": "Date of Issue",
+        "label_ar": "تاريخ الإصدار",
+        "type": "date",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "report_date",
+        "label_ku": "بەرواری ڕاپۆرت",
+        "label_en": "Report Date",
+        "label_ar": "تاريخ التقرير",
+        "type": "date",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "addressed_to",
+        "label_ku": "بۆ (TO)",
+        "label_en": "To",
+        "label_ar": "إلى",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "associated_party",
+        "label_ku": "لایەنی پەیوەندیدار",
+        "label_en": "Associated Party",
+        "label_ar": "الجهة المعنية",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "project_supervisor",
+        "label_ku": "سەرپەرشتیاری پڕۆژە",
+        "label_en": "Project Supervisor",
+        "label_ar": "مشرف المشروع",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "payment_person",
+        "label_ku": "پارەدەر",
+        "label_en": "Payment Person",
+        "label_ar": "الجهة الدافعة",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "tests_requested",
+        "label_ku": "جۆری فەحسەکان (Type of Test)",
+        "label_en": "Type of Test",
+        "label_ar": "نوع الفحص",
+        "type": "multiselect",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "full",
+        "options": [
+          "CBR",
+          "MDD",
+          "Sieve Analysis",
+          "Dividing",
+          "Drying",
+          "Compensation",
+          "Liquid Limit",
+          "Plastic Limit",
+          "Field Density"
+        ]
+      },
+      {
+        "key": "material",
+        "label_ku": "جۆری مەواد",
+        "label_en": "Material",
+        "label_ar": "نوع المادة",
+        "type": "select",
+        "section": "ئەنجامەکان",
+        "options": [
+          "Granular Material",
+          "Sub-base",
+          "Base Course",
+          "Selected Fill",
+          "Natural Soil"
+        ],
+        "default_value": "Granular Material",
+        "width": "third"
+      },
+      {
+        "key": "mdd",
+        "label_ku": "زۆرترین چڕی وشک (MDD)",
+        "label_en": "Maximum Dry Density (MDD)",
+        "label_ar": "أقصى كثافة جافة (MDD)",
+        "type": "number",
+        "unit": "g/cm³",
+        "decimals": 3,
+        "section": "ئەنجامەکان",
+        "width": "third",
+        "min_value": 1,
+        "max_value": 3
+      },
+      {
+        "key": "omc",
+        "label_ku": "ڕێژەی شێی گونجاو (MC)",
+        "label_en": "Moisture Content (MC / OMC)",
+        "label_ar": "المحتوى الرطوبي (MC)",
+        "type": "number",
+        "unit": "%",
+        "decimals": 1,
+        "section": "ئەنجامەکان",
+        "width": "third",
+        "min_value": 0,
+        "max_value": 50
+      },
+      {
+        "key": "cbr_95",
+        "label_ku": "CBR لە ٩٥٪ ی MDD",
+        "label_en": "CBR at 95% MDD",
+        "label_ar": "CBR عند 95% MDD",
+        "type": "number",
+        "unit": "%",
+        "decimals": 2,
+        "section": "ئەنجامەکان",
+        "width": "third",
+        "spec_min": 10,
+        "spec_min_ref": "SORB_CBR_MIN",
+        "required": 1,
+        "help": "نموونە گونجاوە (ناجحە) بۆ CBR ≥ 10% — دەتوانیت سنوورەکە بگۆڕیت"
+      },
+      {
+        "key": "specification",
+        "label_ku": "سپێسیفیکەیشن",
+        "label_en": "Specification",
+        "label_ar": "المواصفة",
+        "type": "text",
+        "section": "ئەنجامەکان",
+        "default_value": "SORB/R6 2003",
+        "width": "third"
+      },
+      {
+        "key": "sieves",
+        "label_ku": "خشتەی بێژنگ (Sieve Analysis)",
+        "label_en": "Sieving Table",
+        "label_ar": "جدول التحليل المنخلي",
+        "type": "table",
+        "width": "full",
+        "section": "شیکاری بێژنگ",
+        "options": {
+          "rows": 8,
+          "show_avg": false,
+          "columns": [
+            {
+              "key": "sieve",
+              "label_ku": "بێژنگ",
+              "label_en": "Sieve",
+              "label_ar": "المنخل",
+              "type": "number",
+              "unit": "mm"
+            },
+            {
+              "key": "passing",
+              "label_ku": "تێپەڕیو",
+              "label_en": "Passing",
+              "label_ar": "المار",
+              "type": "number",
+              "unit": "%",
+              "decimals": 1
+            },
+            {
+              "key": "spec_low",
+              "label_ku": "کەمترین سنوور",
+              "label_en": "Spec. Min",
+              "label_ar": "الحد الأدنى",
+              "type": "number",
+              "unit": "%"
+            },
+            {
+              "key": "spec_high",
+              "label_ku": "زۆرترین سنوور",
+              "label_en": "Spec. Max",
+              "label_ar": "الحد الأعلى",
+              "type": "number",
+              "unit": "%"
+            },
+            {
+              "key": "out",
+              "label_ku": "دەرەوەی سنوور (1=بەڵێ)",
+              "label_en": "Out of spec (1=yes)",
+              "label_ar": "خارج الحدود (1=نعم)",
+              "type": "formula",
+              "formula": "if(passing < spec_low || passing > spec_high, 1, 0)",
+              "spec_max": 0
+            }
+          ]
+        }
+      },
+      {
+        "key": "sieve_failures",
+        "label_ku": "ژمارەی بێژنگی دەرەوەی سنوور",
+        "label_en": "Sieves out of specification",
+        "label_ar": "عدد المناخل خارج المواصفة",
+        "type": "formula",
+        "formula": "sum(sieves.out)",
+        "decimals": 0,
+        "spec_max": 0,
+        "section": "شیکاری بێژنگ",
+        "width": "third"
+      }
+    ]
+  }
+}

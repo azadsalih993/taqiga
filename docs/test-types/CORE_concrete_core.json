@@ -1,0 +1,425 @@
+{
+  "format": "lab-test-type",
+  "version": 2,
+  "type": {
+    "code": "CORE",
+    "color": "#7c3aed",
+    "category": "Concrete / کۆنکریت",
+    "standard": "ASTM C39/C39M-09a & ASTM C42-2004",
+    "name_ku": "فەحسی کۆری کۆنکریت (Core Test)",
+    "name_en": "Concrete Core Test",
+    "name_ar": "فحص اللباب الخرساني (Core)",
+    "description": "Based on Slemani Construction Laboratory final report (Core Test). Evaluation per Iraqi code 1/1987: each core ≥ (2/3)·Spec, average ≥ 0.80·Spec (equivalent cube strength).",
+    "fields": [
+      {
+        "key": "lab_report_no",
+        "label_ku": "ژمارەی ڕاپۆرتی تاقیگە",
+        "label_en": "Lab Report Number",
+        "label_ar": "رقم تقرير المختبر",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third",
+        "help": "بۆ نموونە 15866-26"
+      },
+      {
+        "key": "letter_no",
+        "label_ku": "ژمارەی نووسراو",
+        "label_en": "Letter No.",
+        "label_ar": "رقم الكتاب",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "date_of_issue",
+        "label_ku": "بەرواری نووسراو",
+        "label_en": "Date of Issue",
+        "label_ar": "تاريخ الإصدار",
+        "type": "date",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "report_date",
+        "label_ku": "بەرواری ڕاپۆرت",
+        "label_en": "Report Date",
+        "label_ar": "تاريخ التقرير",
+        "type": "date",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "addressed_to",
+        "label_ku": "بۆ (TO)",
+        "label_en": "To",
+        "label_ar": "إلى",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "associated_party",
+        "label_ku": "لایەنی پەیوەندیدار",
+        "label_en": "Associated Party",
+        "label_ar": "الجهة المعنية",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "project_supervisor",
+        "label_ku": "سەرپەرشتیاری پڕۆژە",
+        "label_en": "Project Supervisor",
+        "label_ar": "مشرف المشروع",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "payment_person",
+        "label_ku": "پارەدەر",
+        "label_en": "Payment Person",
+        "label_ar": "الجهة الدافعة",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "tests_requested",
+        "label_ku": "جۆری فەحسەکان (Type of Test)",
+        "label_en": "Type of Test",
+        "label_ar": "نوع الفحص",
+        "type": "multiselect",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "full",
+        "options": [
+          "Compressive Strength",
+          "Cutting per cm length",
+          "Capping",
+          "Density",
+          "Appearance",
+          "Dimension",
+          "Transportation"
+        ]
+      },
+      {
+        "key": "spec_strength",
+        "label_ku": "سپێسیفیکەیشن (بەهێزی داواکراو)",
+        "label_en": "Specification",
+        "label_ar": "المواصفة (المقاومة المطلوبة)",
+        "type": "number",
+        "unit": "MPa",
+        "decimals": 1,
+        "required": 1,
+        "section": "زانیاری کۆر",
+        "width": "third",
+        "min_value": 5,
+        "max_value": 120
+      },
+      {
+        "key": "structural_member",
+        "label_ku": "ئێلێمێنتی بیناسازی",
+        "label_en": "Structural Member",
+        "label_ar": "العنصر الإنشائي",
+        "type": "select",
+        "section": "زانیاری کۆر",
+        "width": "third",
+        "options": [
+          "Foundation",
+          "Column",
+          "Beam",
+          "Slab",
+          "Wall",
+          "Retaining Wall",
+          "Other"
+        ]
+      },
+      {
+        "key": "test_methods",
+        "label_ku": "ڕێگای فەحس",
+        "label_en": "Test Methods",
+        "label_ar": "طرق الفحص",
+        "type": "text",
+        "default_value": "ASTM C39/C39M-09a & ASTM C42-2004",
+        "section": "زانیاری کۆر",
+        "width": "third"
+      },
+      {
+        "key": "cores",
+        "label_ku": "ئەنجامی کۆرەکان",
+        "label_en": "Result of Test (Cores)",
+        "label_ar": "نتائج اللباب",
+        "type": "table",
+        "width": "full",
+        "section": "ئەنجامی کۆرەکان",
+        "options": {
+          "rows": 4,
+          "show_avg": true,
+          "columns": [
+            {
+              "key": "location",
+              "label_ku": "شوێنی کۆر",
+              "label_en": "Core Location",
+              "label_ar": "موقع اللباب",
+              "type": "text"
+            },
+            {
+              "key": "core_no",
+              "label_ku": "ژمارەی کۆر",
+              "label_en": "Core Number",
+              "label_ar": "رقم اللباب",
+              "type": "number",
+              "decimals": 0
+            },
+            {
+              "key": "height_before",
+              "label_ku": "بەرزی پێش بڕین",
+              "label_en": "Height before cutting",
+              "label_ar": "الارتفاع قبل القطع",
+              "type": "number",
+              "unit": "cm",
+              "decimals": 0
+            },
+            {
+              "key": "height",
+              "label_ku": "بەرزی",
+              "label_en": "Height",
+              "label_ar": "الارتفاع",
+              "type": "number",
+              "unit": "mm",
+              "decimals": 2
+            },
+            {
+              "key": "dia",
+              "label_ku": "تیرە",
+              "label_en": "Diameter",
+              "label_ar": "القطر",
+              "type": "number",
+              "unit": "mm",
+              "decimals": 2
+            },
+            {
+              "key": "load",
+              "label_ku": "زۆرترین بارستایی شکان",
+              "label_en": "Max Breaking Load",
+              "label_ar": "أقصى حمل كسر",
+              "type": "number",
+              "unit": "kN",
+              "decimals": 1
+            },
+            {
+              "key": "weight",
+              "label_ku": "کێشی سیلەندەر",
+              "label_en": "Cylinder Weight",
+              "label_ar": "وزن الأسطوانة",
+              "type": "number",
+              "unit": "g",
+              "decimals": 0
+            },
+            {
+              "key": "density",
+              "label_ku": "چڕی",
+              "label_en": "Density",
+              "label_ar": "الكثافة",
+              "type": "formula",
+              "unit": "kg/m³",
+              "decimals": 2,
+              "formula": "weight / (3.14 / 4 * dia ^ 2 * height) * 1000000"
+            },
+            {
+              "key": "ld_ratio",
+              "label_ku": "ڕێژەی بەرزی/تیرە (L/D)",
+              "label_en": "L/D Ratio",
+              "label_ar": "نسبة L/D",
+              "type": "formula",
+              "decimals": 2,
+              "formula": "height / dia"
+            },
+            {
+              "key": "raw_strength",
+              "label_ku": "بەهێزی ڕاستەوخۆ (بێ ڕاستکردنەوە)",
+              "label_en": "Direct Strength (uncorrected)",
+              "label_ar": "المقاومة المباشرة (غير مصححة)",
+              "type": "formula",
+              "unit": "MPa",
+              "decimals": 2,
+              "formula": "load * 1000 / (3.14 / 4 * dia ^ 2)"
+            },
+            {
+              "key": "cyl_strength",
+              "label_ku": "بەهێزی پەستانی سیلەندەر",
+              "label_en": "Compressive Cylinder Strength",
+              "label_ar": "مقاومة انضغاط الأسطوانة",
+              "type": "number",
+              "unit": "MPa",
+              "decimals": 2
+            },
+            {
+              "key": "eq_cube",
+              "label_ku": "بەهێزی هاوتای کیوب",
+              "label_en": "Equivalent Cube Strength",
+              "label_ar": "مقاومة المكعب المكافئة",
+              "type": "formula",
+              "unit": "MPa",
+              "decimals": 2,
+              "formula": "cyl_strength * CORE_CUBE_FACTOR"
+            },
+            {
+              "key": "margin",
+              "label_ku": "جیاوازی لە (2/3 × Spec)",
+              "label_en": "Margin over (2/3 × Spec)",
+              "label_ar": "الفرق عن (2/3 × المواصفة)",
+              "type": "formula",
+              "unit": "MPa",
+              "decimals": 2,
+              "formula": "eq_cube - spec_strength * IQ_CORE_EACH",
+              "spec_min": 0
+            },
+            {
+              "key": "passed",
+              "label_ku": "هەڵسەنگاندن (1=PASSED ، 0=NOT PASSED)",
+              "label_en": "Evaluation (1=PASSED, 0=NOT PASSED)",
+              "label_ar": "التقييم (1=ناجح، 0=راسب)",
+              "type": "formula",
+              "decimals": 0,
+              "formula": "if(margin >= 0, 1, 0)",
+              "spec_min": 1
+            },
+            {
+              "key": "cracks",
+              "label_ku": "درز",
+              "label_en": "Cracks",
+              "label_ar": "الشقوق",
+              "type": "select",
+              "options": [
+                "none",
+                "exist"
+              ]
+            },
+            {
+              "key": "gradation",
+              "label_ku": "پلەبەندی",
+              "label_en": "Gradation",
+              "label_ar": "التدرج",
+              "type": "select",
+              "options": [
+                "good",
+                "poor"
+              ]
+            },
+            {
+              "key": "void",
+              "label_ku": "بۆشایی",
+              "label_en": "Void",
+              "label_ar": "الفراغات",
+              "type": "select",
+              "options": [
+                "none",
+                "exist"
+              ]
+            },
+            {
+              "key": "reinforcement",
+              "label_ku": "ئاسن",
+              "label_en": "Reinforcement",
+              "label_ar": "حديد التسليح",
+              "type": "select",
+              "options": [
+                "none",
+                "exist"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "key": "avg_eq_cube",
+        "label_ku": "تێکڕای بەهێزی هاوتای کیوب",
+        "label_en": "AVG Equivalent Cube Strength",
+        "label_ar": "متوسط مقاومة المكعب المكافئة",
+        "type": "formula",
+        "unit": "MPa",
+        "decimals": 2,
+        "formula": "avg(cores.eq_cube)",
+        "section": "ئەنجامی کۆتایی (Iraqi code 1/1987)",
+        "width": "third"
+      },
+      {
+        "key": "sum_height_before",
+        "label_ku": "کۆی بەرزی پێش بڕین",
+        "label_en": "SUM of height before cutting",
+        "label_ar": "مجموع الارتفاع قبل القطع",
+        "type": "formula",
+        "unit": "cm",
+        "decimals": 2,
+        "formula": "sum(cores.height_before)",
+        "section": "ئەنجامی کۆتایی (Iraqi code 1/1987)",
+        "width": "third"
+      },
+      {
+        "key": "min_each",
+        "label_ku": "سنووری هەر کۆرێک (2/3 × Spec)",
+        "label_en": "Limit for each core (2/3 × Spec)",
+        "label_ar": "حد كل لباب (2/3 × المواصفة)",
+        "type": "formula",
+        "unit": "MPa",
+        "decimals": 2,
+        "formula": "spec_strength * IQ_CORE_EACH",
+        "section": "ئەنجامی کۆتایی (Iraqi code 1/1987)",
+        "width": "third"
+      },
+      {
+        "key": "core_margin",
+        "label_ku": "لاوازترین کۆر بەراورد بە (2/3 × Spec)",
+        "label_en": "Weakest core vs (2/3 × Spec)",
+        "label_ar": "أضعف لباب مقارنة بـ (2/3 × المواصفة)",
+        "type": "formula",
+        "unit": "MPa",
+        "decimals": 2,
+        "spec_min": 0,
+        "formula": "min(cores.margin)",
+        "section": "ئەنجامی کۆتایی (Iraqi code 1/1987)",
+        "width": "third",
+        "help": "ئەگەر سالب بێت ← NOT PASSED"
+      },
+      {
+        "key": "avg_margin",
+        "label_ku": "تێکڕا بەراورد بە (0.80 × Spec)",
+        "label_en": "Average vs (0.80 × Spec)",
+        "label_ar": "المتوسط مقارنة بـ (0.80 × المواصفة)",
+        "type": "formula",
+        "unit": "MPa",
+        "decimals": 2,
+        "spec_min": 0,
+        "formula": "avg_eq_cube - spec_strength * IQ_CORE_AVG",
+        "section": "ئەنجامی کۆتایی (Iraqi code 1/1987)",
+        "width": "third",
+        "help": "ئەگەر سالب بێت ← NOT PASSED"
+      },
+      {
+        "key": "cores_passed",
+        "label_ku": "ژمارەی کۆری سەرکەوتوو",
+        "label_en": "Cores passed",
+        "label_ar": "عدد اللباب الناجحة",
+        "type": "formula",
+        "decimals": 0,
+        "formula": "sum(cores.passed)",
+        "section": "ئەنجامی کۆتایی (Iraqi code 1/1987)",
+        "width": "third"
+      },
+      {
+        "key": "lab_evaluation",
+        "label_ku": "هەڵسەنگاندنی تاقیگە (وەک لە ڕاپۆرت)",
+        "label_en": "Lab Evaluation (as printed)",
+        "label_ar": "تقييم المختبر (كما في التقرير)",
+        "type": "select",
+        "options": [
+          "PASSED",
+          "NOT PASSED"
+        ],
+        "section": "ئەنجامی کۆتایی (Iraqi code 1/1987)",
+        "width": "half"
+      }
+    ]
+  }
+}

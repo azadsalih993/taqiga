@@ -1,0 +1,348 @@
+{
+  "format": "lab-test-type",
+  "version": 2,
+  "type": {
+    "code": "REBAR",
+    "color": "#dc2626",
+    "category": "Steel / ئاسن",
+    "standard": "ASTM A615-24",
+    "name_ku": "فەحسی شیشی ئاسن (کێشان، درێژبوونەوە، کێش)",
+    "name_en": "Steel Rebar — Tensile, Elongation & Mass",
+    "name_ar": "حديد التسليح — الشد والاستطالة والكتلة",
+    "description": "Based on Slemani Construction Laboratory final report (Steel bar). Limits per ASTM-A615-24 as printed on the report.",
+    "fields": [
+      {
+        "key": "lab_report_no",
+        "label_ku": "ژمارەی ڕاپۆرتی تاقیگە",
+        "label_en": "Lab Report Number",
+        "label_ar": "رقم تقرير المختبر",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third",
+        "help": "بۆ نموونە 15866-26"
+      },
+      {
+        "key": "letter_no",
+        "label_ku": "ژمارەی نووسراو",
+        "label_en": "Letter No.",
+        "label_ar": "رقم الكتاب",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "date_of_issue",
+        "label_ku": "بەرواری نووسراو",
+        "label_en": "Date of Issue",
+        "label_ar": "تاريخ الإصدار",
+        "type": "date",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "report_date",
+        "label_ku": "بەرواری ڕاپۆرت",
+        "label_en": "Report Date",
+        "label_ar": "تاريخ التقرير",
+        "type": "date",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "addressed_to",
+        "label_ku": "بۆ (TO)",
+        "label_en": "To",
+        "label_ar": "إلى",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "associated_party",
+        "label_ku": "لایەنی پەیوەندیدار",
+        "label_en": "Associated Party",
+        "label_ar": "الجهة المعنية",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "project_supervisor",
+        "label_ku": "سەرپەرشتیاری پڕۆژە",
+        "label_en": "Project Supervisor",
+        "label_ar": "مشرف المشروع",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "payment_person",
+        "label_ku": "پارەدەر",
+        "label_en": "Payment Person",
+        "label_ar": "الجهة الدافعة",
+        "type": "text",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "third"
+      },
+      {
+        "key": "tests_requested",
+        "label_ku": "جۆری فەحسەکان (Type of Test)",
+        "label_en": "Type of Test",
+        "label_ar": "نوع الفحص",
+        "type": "multiselect",
+        "section": "زانیاری ڕاپۆرتی تاقیگەی ناوەندی",
+        "width": "full",
+        "options": [
+          "Tensile Strength",
+          "Steel bar diameter",
+          "Weight",
+          "Elongation New",
+          "Bend Test"
+        ]
+      },
+      {
+        "key": "nominal_diameter",
+        "label_ku": "تیرەی ناوەندی (Nominal)",
+        "label_en": "Nominal Diameter",
+        "label_ar": "القطر الاسمي",
+        "type": "select",
+        "unit": "mm",
+        "options": [
+          "8",
+          "10",
+          "12",
+          "14",
+          "16",
+          "18",
+          "20",
+          "22",
+          "25",
+          "28",
+          "32"
+        ],
+        "required": 1,
+        "section": "شیش",
+        "width": "third"
+      },
+      {
+        "key": "steel_grade",
+        "label_ku": "گرەید",
+        "label_en": "Grade",
+        "label_ar": "الرتبة",
+        "type": "select",
+        "options": [
+          "Grade 60",
+          "Grade 40",
+          "Grade 75",
+          "B500B",
+          "B500C"
+        ],
+        "default_value": "Grade 60",
+        "section": "شیش",
+        "width": "third"
+      },
+      {
+        "key": "specification",
+        "label_ku": "سپێسیفیکەیشن",
+        "label_en": "Specification",
+        "label_ar": "المواصفة",
+        "type": "text",
+        "default_value": "ASTM-A615-24",
+        "section": "شیش",
+        "width": "third"
+      },
+      {
+        "key": "supplier_brand",
+        "label_ku": "کارگە / مارکە",
+        "label_en": "Manufacturer / Brand",
+        "label_ar": "المصنع / العلامة",
+        "type": "text",
+        "section": "شیش",
+        "width": "third",
+        "help": "بۆ نموونە: زاگرۆس ستیل"
+      },
+      {
+        "key": "nominal_mass",
+        "label_ku": "کێشی ناوەندی بۆ هەر مەترێک",
+        "label_en": "Nominal Mass",
+        "label_ar": "الكتلة الاسمية",
+        "type": "formula",
+        "unit": "kg/m",
+        "decimals": 3,
+        "formula": "pi() / 4 * nominal_diameter ^ 2 * 7850 / 1000000",
+        "section": "شیش",
+        "width": "third"
+      },
+      {
+        "key": "bars",
+        "label_ku": "ئەنجامی هەر نموونەیەک (Individual)",
+        "label_en": "Result of Test (Individual)",
+        "label_ar": "نتائج كل نموذج",
+        "type": "table",
+        "width": "full",
+        "section": "ئەنجامی نموونەکان",
+        "options": {
+          "rows": 3,
+          "show_avg": true,
+          "columns": [
+            {
+              "key": "actual_diameter",
+              "label_ku": "تیرەی ڕاستەقینە",
+              "label_en": "Actual Diameter",
+              "label_ar": "القطر الفعلي",
+              "type": "number",
+              "unit": "mm",
+              "decimals": 2
+            },
+            {
+              "key": "yield",
+              "label_ku": "بەهێزی تەسلیم",
+              "label_en": "Yield Strength",
+              "label_ar": "مقاومة الخضوع",
+              "type": "number",
+              "unit": "MPa",
+              "decimals": 0,
+              "spec_min": 420,
+              "spec_min_ref": "A615_YIELD_MIN"
+            },
+            {
+              "key": "tensile",
+              "label_ku": "بەهێزی کێشان",
+              "label_en": "Tensile Strength",
+              "label_ar": "مقاومة الشد",
+              "type": "number",
+              "unit": "MPa",
+              "decimals": 0,
+              "spec_min": 550,
+              "spec_min_ref": "A615_TENSILE_MIN"
+            },
+            {
+              "key": "elongation",
+              "label_ku": "درێژبوونەوە",
+              "label_en": "Elongation",
+              "label_ar": "الاستطالة",
+              "type": "number",
+              "unit": "%",
+              "decimals": 1,
+              "spec_min": 9,
+              "spec_min_ref": "A615_ELONG_MIN"
+            },
+            {
+              "key": "mass",
+              "label_ku": "کێشی پێوراو",
+              "label_en": "Measured Mass",
+              "label_ar": "الكتلة المقاسة",
+              "type": "number",
+              "unit": "kg/m",
+              "decimals": 3
+            },
+            {
+              "key": "ratio",
+              "label_ku": "ڕێژەی کێشان/تەسلیم",
+              "label_en": "Tensile/Yield Ratio",
+              "label_ar": "نسبة الشد/الخضوع",
+              "type": "formula",
+              "decimals": 3,
+              "formula": "tensile / yield",
+              "spec_min": 1.1,
+              "spec_min_ref": "A615_RATIO_MIN"
+            },
+            {
+              "key": "mass_pct",
+              "label_ku": "کێش ٪ ی ناوەندی",
+              "label_en": "Mass % of Nominal",
+              "label_ar": "الكتلة % من الاسمية",
+              "type": "formula",
+              "unit": "%",
+              "decimals": 1,
+              "formula": "mass / nominal_mass * 100",
+              "spec_min": 94,
+              "spec_min_ref": "A615_MASS_MIN_PCT"
+            }
+          ]
+        }
+      },
+      {
+        "key": "min_yield",
+        "label_ku": "کەمترین بەهێزی تەسلیم",
+        "label_en": "Min. Yield Strength",
+        "label_ar": "أدنى مقاومة خضوع",
+        "type": "formula",
+        "unit": "MPa",
+        "decimals": 0,
+        "formula": "min(bars.yield)",
+        "spec_min": 420,
+        "spec_min_ref": "A615_YIELD_MIN",
+        "section": "ئەنجامی کۆتایی (ASTM-A615-24)",
+        "width": "third"
+      },
+      {
+        "key": "min_tensile",
+        "label_ku": "کەمترین بەهێزی کێشان",
+        "label_en": "Min. Tensile Strength",
+        "label_ar": "أدنى مقاومة شد",
+        "type": "formula",
+        "unit": "MPa",
+        "decimals": 0,
+        "formula": "min(bars.tensile)",
+        "spec_min": 550,
+        "spec_min_ref": "A615_TENSILE_MIN",
+        "section": "ئەنجامی کۆتایی (ASTM-A615-24)",
+        "width": "third"
+      },
+      {
+        "key": "min_elongation",
+        "label_ku": "کەمترین درێژبوونەوە",
+        "label_en": "Min. Elongation",
+        "label_ar": "أدنى استطالة",
+        "type": "formula",
+        "unit": "%",
+        "decimals": 1,
+        "formula": "min(bars.elongation)",
+        "spec_min": 9,
+        "spec_min_ref": "A615_ELONG_MIN",
+        "section": "ئەنجامی کۆتایی (ASTM-A615-24)",
+        "width": "third"
+      },
+      {
+        "key": "min_ratio",
+        "label_ku": "کەمترین ڕێژەی کێشان/تەسلیم",
+        "label_en": "Min. Tensile/Yield Ratio",
+        "label_ar": "أدنى نسبة شد/خضوع",
+        "type": "formula",
+        "decimals": 3,
+        "formula": "min(bars.ratio)",
+        "spec_min": 1.1,
+        "spec_min_ref": "A615_RATIO_MIN",
+        "section": "ئەنجامی کۆتایی (ASTM-A615-24)",
+        "width": "third"
+      },
+      {
+        "key": "min_mass_pct",
+        "label_ku": "کەمترین کێش ٪ ی ناوەندی",
+        "label_en": "Min. Mass % of Nominal",
+        "label_ar": "أدنى كتلة % من الاسمية",
+        "type": "formula",
+        "unit": "%",
+        "decimals": 1,
+        "formula": "min(bars.mass_pct)",
+        "spec_min": 94,
+        "spec_min_ref": "A615_MASS_MIN_PCT",
+        "help": "ASTM A615: کێش نابێت لە ٩٤٪ ی کێشی ناوەندی کەمتر بێت",
+        "section": "ئەنجامی کۆتایی (ASTM-A615-24)",
+        "width": "third"
+      },
+      {
+        "key": "samples_count",
+        "label_ku": "ژمارەی نموونەکان",
+        "label_en": "Number of Samples",
+        "label_ar": "عدد النماذج",
+        "type": "formula",
+        "decimals": 0,
+        "formula": "count(bars.yield)",
+        "section": "ئەنجامی کۆتایی (ASTM-A615-24)",
+        "width": "third"
+      }
+    ]
+  }
+}

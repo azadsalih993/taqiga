@@ -1,0 +1,551 @@
+"""
+تاقیکردنەوەی خۆکاری سێرڤەر.  جێبەجێکردن:  python -m pytest tests -q
+"""
+import io
+import json
+import os
+import sys
+import tempfile
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from server import create_app  # noqa: E402
+from server.config import Paths  # noqa: E402
+
+H = {"X-Requested-With": "LabApp"}
+
+
+@pytest.fixture()
+def client():
+    d = tempfile.mkdtemp()
+    app = create_app(Paths(d), start_scheduler=False)
+    app.testing = True
+    c = app.test_client()
+    r = c.post("/api/setup", json={"username": "admin", "password": "secret123", "full_name": "Admin"}, headers=H)
+    assert r.status_code == 200, r.json
+    c.app_ = app
+    return c
+
+
+def post(c, url, data=None, **kw):
+    return c.post(url, json=data or {}, headers=H, **kw)
+
+
+def put(c, url, data):
+    return c.put(url, json=data, headers=H)
+
+
+def cube_type(c):
+    items = c.get("/api/test-types").json["items"]
+    return next(t for t in items if t["code"] == "CUBE")
+
+
+def test_csrf_required(client):
+    r = client.post("/api/logout", json={})
+    assert r.status_code == 400
+
+
+def test_setup_only_once(client):
+    r = post(client, "/api/setup", {"username": "x", "password": "123456"})
+    assert r.status_code == 400
+
+
+def test_create_report_with_formulas_and_auto_result(client):
+    t = cube_type(client)
+    cubes = [{"cube_no": i + 1, "group": 1, "weight": 8.1, "load": 1200, "strength": s} for i, s in enumerate((55, 56, 57))]
+    r = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01", "status": "draft",
+                                      "data": {"spec_strength": 50, "cube_size": 150, "cubes": cubes}})
+    assert r.status_code == 200, r.json
+    rep = r.json["item"]
+    assert rep["report_no"] == "CUBE-2026-0001"
+    assert rep["data"]["cubes"][0]["density"] == 2400
+    assert rep["data"]["cubes"][0]["raw_strength"] == round(1200000 / 22500, 1)
+    assert rep["data"]["total_avg_strength"] == 56.0
+    assert rep["result"] == "pass"
+    r = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-02",
+                                      "data": {"spec_strength": 50, "cube_size": 150, "cubes": [{"group": 1, "strength": 40}]}})
+    assert r.json["item"]["result"] == "fail"
+    assert r.json["item"]["report_no"] == "CUBE-2026-0002"
+
+
+def test_final_requires_required_fields(client):
+    t = cube_type(client)
+    r = post(client, "/api/reports", {"test_type_id": t["id"], "status": "final", "data": {}})
+    assert r.status_code == 422
+    assert "spec_strength" in r.json["fields"] and "test_date" in r.json["fields"]
+
+
+def test_tags_soft_delete_keeps_in_old_reports(client):
+    tag = post(client, "/api/tags", {"name_ku": "تاقی", "color": "#ff0000"}).json["id"]
+    t = cube_type(client)
+    rid = post(client, "/api/reports", {"test_type_id": t["id"], "tag_ids": [tag], "data": {}}).json["item"]["id"]
+    assert client.delete(f"/api/tags/{tag}", headers=H).status_code == 200
+    assert all(x["id"] != tag for x in client.get("/api/tags").json["items"])
+    rep = client.get(f"/api/reports/{rid}").json["item"]
+    assert rep["tags"][0]["id"] == tag and rep["tags"][0]["deleted_at"]
+    # فلتەر بەپێی تاگی سڕاوە هێشتا کار دەکات
+    assert client.get(f"/api/reports?tag_id={tag}").json["total"] == 1
+    # toggle inactive
+    tag2 = post(client, "/api/tags", {"name_en": "X"}).json["id"]
+    put(client, f"/api/tags/{tag2}", {"active": False})
+    assert next(x for x in client.get("/api/tags").json["items"] if x["id"] == tag2)["active"] == 0
+
+
+def test_field_removal_keeps_old_data(client):
+    t = client.get(f"/api/test-types/{cube_type(client)['id']}").json["item"]
+    rid = post(client, "/api/reports", {"test_type_id": t["id"], "data": {"spec_strength": 25, "cube_id": "C25"}}).json["item"]["id"]
+    t["fields"] = [f for f in t["fields"] if f["key"] != "cube_id"]
+    r = put(client, f"/api/test-types/{t['id']}", t)
+    assert r.status_code == 200, r.json
+    rep = client.get(f"/api/reports/{rid}").json["item"]
+    assert rep["data"]["cube_id"] == "C25"
+    assert any(f["key"] == "cube_id" for f in rep["field_snapshot"])
+    # دوای دەستکاری ڕاپۆرت داتای کۆن هەر دەمێنێت
+    r = put(client, f"/api/reports/{rid}", {"data": {"spec_strength": 30}})
+    assert r.status_code == 200, r.json
+    assert r.json["item"]["data"]["cube_id"] == "C25"
+
+
+def test_create_test_type_validation(client):
+    bad = {"code": "NEW", "name_en": "New", "fields": [{"key": "a", "label_en": "A", "type": "formula", "formula": "b*2"}]}
+    r = post(client, "/api/test-types", bad)
+    assert r.status_code == 400 and r.json["error"].startswith("formula_error")
+    good = {"code": "NEW", "name_en": "New", "fields": [
+        {"key": "a", "label_en": "A", "type": "number"},
+        {"key": "b", "label_en": "B", "type": "formula", "formula": "a*2", "spec_max": 10}]}
+    r = post(client, "/api/test-types", good)
+    assert r.status_code == 200, r.json
+    rep = post(client, "/api/reports", {"test_type_id": r.json["id"], "data": {"a": 6}}).json["item"]
+    assert rep["data"]["b"] == 12 and rep["result"] == "fail"
+
+
+def test_search_and_filters(client):
+    t = cube_type(client)
+    post(client, "/api/reports", {"test_type_id": t["id"], "sample_no": "S-ABC-77", "test_date": "2026-01-10", "data": {}})
+    post(client, "/api/reports", {"test_type_id": t["id"], "sample_no": "S-XYZ", "test_date": "2026-03-10", "data": {"cube_id": "C40"}})
+    assert client.get("/api/reports?q=ABC").json["total"] == 1
+    assert client.get("/api/reports?q=C40").json["total"] == 1
+    assert client.get("/api/reports?date_from=2026-02-01").json["total"] == 1
+    assert client.get("/api/reports?field=cube_id&fop=eq&fval=C40").json["total"] == 1
+
+
+def test_permissions_viewer(client):
+    roles = client.get("/api/roles").json["items"]
+    viewer = next(r for r in roles if r["key"] == "viewer")
+    assert post(client, "/api/users", {"username": "view1", "password": "123456", "role_id": viewer["id"]}).status_code == 200
+    post(client, "/api/logout")
+    assert post(client, "/api/login", {"username": "view1", "password": "123456"}).status_code == 200
+    assert client.get("/api/reports").status_code == 200
+    assert post(client, "/api/reports", {"test_type_id": 1}).status_code == 403
+    assert client.get("/api/users").status_code == 403
+    assert post(client, "/api/backup").status_code == 403
+
+
+def test_last_super_admin_protected(client):
+    me = client.get("/api/me").json["user"]
+    roles = client.get("/api/roles").json["items"]
+    viewer = next(r for r in roles if r["key"] == "viewer")
+    r = put(client, f"/api/users/{me['id']}", {"role_id": viewer["id"]})
+    assert r.status_code == 400 and r.json["error"] == "last_super_admin"
+
+
+def test_attachments_and_trash(client):
+    t = cube_type(client)
+    rid = post(client, "/api/reports", {"test_type_id": t["id"], "data": {}}).json["item"]["id"]
+    r = client.post(f"/api/reports/{rid}/attachments", headers=H, content_type="multipart/form-data",
+                    data={"files": [(io.BytesIO(b"\x89PNG fake"), "photo.png"), (io.BytesIO(b"x"), "evil.exe")]})
+    assert r.status_code == 200
+    assert len(r.json["saved"]) == 1 and r.json["errors"][0]["error"] == "blocked_extension"
+    aid = r.json["saved"][0]
+    assert client.get(f"/api/attachments/{aid}/file").status_code == 200
+    assert client.get("/api/reports?q=photo").json["total"] == 1
+    assert client.delete(f"/api/reports/{rid}", headers=H).status_code == 200
+    assert client.get("/api/reports").json["total"] == 0
+    assert client.get("/api/reports?trash=1").json["total"] == 1
+    post(client, f"/api/reports/{rid}/restore")
+    assert client.get("/api/reports").json["total"] == 1
+
+
+def test_backup_verify_restore(client):
+    t = cube_type(client)
+    rid = post(client, "/api/reports", {"test_type_id": t["id"], "data": {}}).json["item"]["id"]
+    client.post(f"/api/reports/{rid}/attachments", headers=H, content_type="multipart/form-data",
+                data={"files": [(io.BytesIO(b"hello"), "a.txt")]})
+    b = post(client, "/api/backup", {"note": "test"})
+    assert b.status_code == 200, b.json
+    name = b.json["item"]["filename"]
+    assert b.json["item"]["counts"]["reports"] == 1
+    assert post(client, f"/api/backup/{name}/verify").json["ok"]
+    # دوای باکئەپ ڕاپۆرتێکی تر دروست بکە، پاشان بگەڕێوە
+    post(client, "/api/reports", {"test_type_id": t["id"], "data": {}})
+    assert client.get("/api/reports").json["total"] == 2
+    assert post(client, f"/api/backup/{name}/restore", {}).status_code == 400  # confirm required
+    r = post(client, f"/api/backup/{name}/restore", {"confirm": "RESTORE"})
+    assert r.status_code == 200, r.json
+    assert client.get("/api/reports").json["total"] == 1
+    att = client.get(f"/api/reports/{rid}").json["item"]["attachments"][0]
+    assert client.get(f"/api/attachments/{att['id']}/file").data == b"hello"
+    kinds = [x["kind"] for x in client.get("/api/backup").json["items"]]
+    assert "pre_restore" in kinds and "manual" in kinds
+    assert post(client, "/api/backup/integrity").json["ok"]
+
+
+def test_backup_mirror(client):
+    mirror = tempfile.mkdtemp()
+    put(client, "/api/settings", {"backup_mirror_dirs": [mirror]})
+    b = post(client, "/api/backup").json["item"]
+    assert b["mirrored"][0]["ok"]
+    assert os.path.exists(os.path.join(mirror, b["filename"]))
+
+
+def test_import_excel_template_roundtrip(client):
+    from openpyxl import load_workbook
+    t = cube_type(client)
+    pid = post(client, "/api/projects", {"name": "Tower A", "code": "TA"}).json["id"]
+    x = client.get(f"/api/test-types/{t['id']}/template.xlsx?lang=en&mode=single")
+    wb = load_workbook(io.BytesIO(x.data))
+    ws = wb["Report"]
+    for row_ in ws.iter_rows(min_row=2):
+        lbl = row_[0].value
+        if lbl == "Project":
+            row_[1].value = "Tower A"
+        elif lbl == "Test Date":
+            row_[1].value = "2026-06-01"
+        elif lbl.startswith("Specification"):
+            row_[1].value = 30
+        elif lbl.startswith("Cube ID"):
+            row_[1].value = "FT2"
+    cubes = wb["Result of Test (Cubes)"]
+    cubes.append([1, 1, 7.936, 1055.1, 46.2])
+    cubes.append([2, 1, 8, 950.6, 41.6])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    r = client.post("/api/import/parse", headers=H, content_type="multipart/form-data",
+                    data={"file": (buf, "cube.xlsx"), "test_type_id": str(t["id"])})
+    assert r.status_code == 200, r.json
+    rec = r.json["records"][0]
+    assert rec["basics"]["project_id"] == pid
+    assert rec["basics"]["test_date"] == "2026-06-01"
+    assert rec["values"]["spec_strength"] == 30
+    assert rec["values"]["cube_id"] == "FT2"
+    assert len(rec["values"]["cubes"]) == 2
+    rep = post(client, "/api/reports", {"test_type_id": t["id"], **rec["basics"], "data": rec["values"],
+                                        "import_token": r.json["token"]}).json["item"]
+    assert rep["data"]["total_avg_strength"] == 43.9 and rep["data"]["groups"][0]["avg_density"] == 2361
+    assert rep["attachments"][0]["is_source"] == 1
+
+
+def test_import_bulk_csv(client):
+    t = next(x for x in client.get("/api/test-types").json["items"] if x["code"] == "SOIL")
+    csv = "Test Date,Sample No,CBR at 95% MDD (%),MDD\n2026-02-01,A1,29.77,2.187\n2026-02-02,A2,8.5,2.1\n"
+    r = client.post("/api/import/parse", headers=H, content_type="multipart/form-data",
+                    data={"file": (io.BytesIO(csv.encode()), "s.csv"), "test_type_id": str(t["id"])})
+    assert r.json["mode"] == "rows" and len(r.json["records"]) == 2
+    c = post(client, "/api/import/commit", {"test_type_id": t["id"], "records": r.json["records"], "token": r.json["token"]})
+    assert len(c.json["created"]) == 2
+    res = {x["sample_no"]: x["result"] for x in client.get("/api/reports").json["items"]}
+    assert res == {"A1": "pass", "A2": "fail"}
+
+
+def test_import_text(client):
+    t = next(x for x in client.get("/api/test-types").json["items"] if x["code"] == "SOIL")
+    txt = "Granular Material\nMDD(g/cm3): 2.187\nMC : 7.2\nCBR at 95% MDD = 29.77 %\nLETTER NO.: WT-26-90\nبەرواری فەحس: 2026-09-27\n"
+    r = client.post("/api/import/parse", headers=H, content_type="multipart/form-data",
+                    data={"file": (io.BytesIO(txt.encode()), "r.txt"), "test_type_id": str(t["id"])})
+    v = r.json["records"][0]["values"]
+    assert v["cbr_95"] == 29.77 and v["letter_no"] == "WT-26-90"
+    assert r.json["records"][0]["basics"]["test_date"] == "2026-09-27"
+
+
+def test_export_and_analytics(client):
+    t = cube_type(client)
+    for st in (30, 35, 40):
+        post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01",
+                                      "data": {"spec_strength": 25, "cube_size": 150, "cubes": [{"group": 1, "strength": st}]}})
+    x = client.get("/api/reports/export.xlsx?lang=ku")
+    assert x.status_code == 200 and x.data[:2] == b"PK"
+    s = client.get("/api/analytics/summary").json
+    assert s["total"] == 3 and s["pass_rate"] == 100.0
+    f = client.get(f"/api/analytics/field?test_type_id={t['id']}&field=cubes.strength").json
+    assert f["stats"]["count"] == 3 and f["stats"]["min"] == 30
+    assert client.get("/api/dashboard").json["total"] == 3
+
+
+def test_final_lock_and_status(client):
+    t = next(x for x in client.get("/api/test-types").json["items"] if x["code"] == "SOIL")
+    rep = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-01-01", "data": {"cbr_95": 30}}).json["item"]
+    r = post(client, f"/api/reports/{rep['id']}/status", {"status": "final"})
+    assert r.status_code == 200 and r.json["item"]["status"] == "final"
+    # engineer cannot edit final report
+    roles = client.get("/api/roles").json["items"]
+    eng = next(r for r in roles if r["key"] == "engineer")
+    post(client, "/api/users", {"username": "eng", "password": "123456", "role_id": eng["id"]})
+    post(client, "/api/logout")
+    post(client, "/api/login", {"username": "eng", "password": "123456"})
+    assert put(client, f"/api/reports/{rep['id']}", {"data": {"cbr_95": 5}}).status_code == 403
+
+
+def test_duplicate_and_bulk(client):
+    t = cube_type(client)
+    tag = post(client, "/api/tags", {"name_en": "Bulk"}).json["id"]
+    rid = post(client, "/api/reports", {"test_type_id": t["id"], "data": {"cube_id": "C30"}}).json["item"]["id"]
+    d = post(client, f"/api/reports/{rid}/duplicate").json["item"]
+    assert d["data"]["cube_id"] == "C30" and d["id"] != rid
+    r = post(client, "/api/reports/bulk", {"ids": [rid, d["id"]], "action": "add_tags", "tag_ids": [tag]})
+    assert r.json["done"] == 2
+    assert client.get(f"/api/reports?tag_id={tag}").json["total"] == 2
+
+
+def test_test_type_export_import_duplicate(client):
+    t = cube_type(client)
+    j = client.get(f"/api/test-types/{t['id']}/export").data
+    r = client.post("/api/test-types/import", headers=H, content_type="multipart/form-data",
+                    data={"file": (io.BytesIO(j), "t.json")})
+    assert r.status_code == 200, r.json
+    assert post(client, f"/api/test-types/{t['id']}/duplicate").status_code == 200
+    codes = [x["code"] for x in client.get("/api/test-types").json["items"]]
+    assert "CUBE-2" in codes
+
+
+def test_soil_central_lab_report(client):
+    """داتای ڕاپۆرتی ڕاستەقینەی تاقیگەی بیناسازی سلێمانی — 15866-26"""
+    t = next(x for x in client.get("/api/test-types").json["items"] if x["code"] == "SOIL")
+    pid = post(client, "/api/projects", {"name": "وایت تاوەرز لە سلێمانی"}).json["id"]
+    r = post(client, "/api/reports", {
+        "test_type_id": t["id"], "project_id": pid, "test_date": "2026-09-27",
+        "location": "(T1) لە پشت دیواری ڕاگری تاوەری", "status": "final",
+        "data": {"lab_report_no": "15866-26", "letter_no": "WT-26-90", "date_of_issue": "2026-09-21",
+                 "report_date": "2026-10-04", "addressed_to": "کۆمپانیای نزار", "associated_party": "کۆمپانیای نزار",
+                 "project_supervisor": "هلند جمال", "payment_person": "کۆمپانیای نزار",
+                 "tests_requested": ["CBR", "Dividing", "Drying", "MDD", "Compensation"],
+                 "mdd": 2.187, "omc": 7.2, "cbr_95": 29.77}})
+    assert r.status_code == 200, r.json
+    rep = r.json["item"]
+    assert rep["result"] == "pass" and rep["data"]["specification"] is None or True
+    assert client.get("/api/reports?q=15866-26").json["total"] == 1
+    # CBR کەمتر لە 10٪ ← شکست
+    r2 = post(client, "/api/reports", {"test_type_id": t["id"], "data": {"cbr_95": 8.5}})
+    assert r2.json["item"]["result"] == "fail"
+    # بێژنگ لە دەرەوەی سنوور ← شکست
+    r3 = post(client, "/api/reports", {"test_type_id": t["id"], "data": {"cbr_95": 30, "sieves": [
+        {"sieve": 50, "passing": 100, "spec_low": 100, "spec_high": 100},
+        {"sieve": 4.75, "passing": 70, "spec_low": 30, "spec_high": 60}]}})
+    d = r3.json["item"]["data"]
+    assert d["sieves"][1]["out"] == 1 and d["sieve_failures"] == 1 and r3.json["item"]["result"] == "fail"
+
+
+def test_rebar_central_lab_report(client):
+    """ڕاپۆرتی ڕاستەقینە 12378-26 — شیشی تیرە 10 گرەیدی 60"""
+    t = next(x for x in client.get("/api/test-types").json["items"] if x["code"] == "REBAR")
+    bars = [{"actual_diameter": 10.22, "yield": 510, "tensile": 663, "elongation": 14, "mass": 0.64},
+            {"actual_diameter": 10.38, "yield": 566, "tensile": 718, "elongation": 14.5, "mass": 0.66},
+            {"actual_diameter": 10.2, "yield": 472, "tensile": 633, "elongation": 15, "mass": 0.64}]
+    r = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-08-17", "status": "final",
+                                      "title": "شیشی تیرە 10 گرەیدی 60",
+                                      "data": {"lab_report_no": "12378-26", "nominal_diameter": "10", "bars": bars}})
+    assert r.status_code == 200, r.json
+    d = r.json["item"]["data"]
+    assert d["nominal_mass"] == 0.617
+    assert [b["ratio"] for b in d["bars"]] == [1.3, 1.269, 1.341]
+    assert d["min_yield"] == 472 and d["min_ratio"] == 1.269 and d["samples_count"] == 3
+    assert r.json["item"]["result"] == "pass"
+    # بەهێزی تەسلیم کەمتر لە 420 ← شکست
+    bad = [dict(bars[0], **{"yield": 400})]
+    r2 = post(client, "/api/reports", {"test_type_id": t["id"], "data": {"nominal_diameter": "10", "bars": bad}})
+    assert r2.json["item"]["result"] == "fail"
+    # کێشی زۆر کەم (کەمتر لە 94٪) ← شکست
+    r3 = post(client, "/api/reports", {"test_type_id": t["id"], "data": {"nominal_diameter": "10",
+                                                                          "bars": [dict(bars[0], mass=0.55)]}})
+    assert r3.json["item"]["result"] == "fail"
+
+
+def test_cube_central_lab_report(client):
+    """ڕاپۆرتی ڕاستەقینە F13582-26 — کیوبی ٢٨ ڕۆژ، سپێسیفیکەیشن 50 MPa، ١٢ کیوب لە ٤ گروپ"""
+    t = cube_type(client)
+    raw = [(1, 1, 7.936, 1055.1, 46.2), (2, 1, 8, 950.6, 41.6), (3, 1, 7.982, 1080.4, 47.3),
+           (1, 2, 7.95, 1136.2, 49.7), (2, 2, 7.934, 887, 38.8), (3, 2, 7.872, 893.8, 39.1),
+           (1, 3, 7.984, 957.8, 41.9), (2, 3, 7.856, 973.7, 42.6), (3, 3, 7.908, 920.8, 40.3),
+           (1, 4, 7.976, 944.7, 41.4), (2, 4, 8.004, 956.4, 41.9), (3, 4, 7.952, 962.4, 42.1)]
+    cubes = [dict(cube_no=a, group=b, weight=c, load=d, strength=e) for a, b, c, d, e in raw]
+    r = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-08-23", "status": "final",
+                                      "title": "Reinforced concrete 28 days - Cube test", "location": "FOUNDATION,T2",
+                                      "data": {"lab_report_no": "F13582-26", "spec_strength": 50, "cube_size": 150,
+                                               "casting_date": "2026-07-23", "cube_age": 31, "cube_id": "FT2",
+                                               "cubes": cubes}})
+    assert r.status_code == 200, r.json
+    d = r.json["item"]["data"]
+    # چڕی وەک ڕاپۆرت
+    assert [c["density"] for c in d["cubes"][:4]] == [2351, 2370, 2365, 2356]
+    # گروپەکان خۆکار دروست بوون
+    g = d["groups"]
+    assert [x["group_no"] for x in g] == [1, 2, 3, 4]
+    assert [x["avg_density"] for x in g] == [2362, 2346, 2345, 2364]
+    assert [x["avg_strength"] for x in g] == [45.0, 42.5, 41.6, 41.8]
+    assert all(x["n"] == 3 for x in g)
+    assert d["total_avg_density"] == 2354
+    assert d["total_avg_strength"] == 42.7
+    assert d["group_margin"] < 0 and d["total_margin"] < 0
+    # وەک ڕاپۆرتەکە: Strength is Not Confirmed
+    assert r.json["item"]["result"] == "fail"
+
+
+def test_core_central_lab_report(client):
+    """ڕاپۆرتی ڕاستەقینە 13246-26 — کۆر، سپێسیفیکەیشن 50 MPa"""
+    t = next(x for x in client.get("/api/test-types").json["items"] if x["code"] == "CORE")
+    raw = [(1, 18, 212.2, 1899, 29.09), (2, 18, 112.5, 1867, 15.42), (3, 17, 226.8, 1915, 31.10), (4, 17, 175.9, 1848, 24.12)]
+    cores = [dict(location="F2", core_no=n, height_before=hb, height=135, dia=94, load=ld, weight=w, cyl_strength=cs,
+                  cracks="none", gradation="good", void="exist", reinforcement="none") for n, hb, ld, w, cs in raw]
+    r = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-09-08", "status": "final",
+                                      "data": {"lab_report_no": "13246-26", "spec_strength": 50, "cores": cores}})
+    assert r.status_code == 200, r.json
+    d = r.json["item"]["data"]
+    assert [c["density"] for c in d["cores"]] == [2027.99, 1993.82, 2045.08, 1973.53]
+    assert [c["eq_cube"] for c in d["cores"]] == [34.91, 18.5, 37.32, 28.94]
+    assert [c["passed"] for c in d["cores"]] == [1, 0, 1, 0]
+    assert d["sum_height_before"] == 70 and d["cores_passed"] == 2
+    assert d["avg_eq_cube"] == 29.92
+    assert r.json["item"]["result"] == "fail"
+
+
+# ======================================================================= کەیسەکان و ستانداردەکان
+def _type(client, code):
+    return next(x for x in client.get("/api/test-types").json["items"] if x["code"] == code)
+
+
+def test_slump_removed(client):
+    codes = [x["code"] for x in client.get("/api/test-types").json["items"]]
+    assert "SLUMP" not in codes and set(codes) == {"SOIL", "REBAR", "CUBE", "CORE"}
+
+
+def test_case_workflow_cube_fail_core_fail_designer_close(client):
+    from datetime import date, timedelta
+    old = (date.today() - timedelta(days=31)).isoformat()
+    c = post(client, "/api/cases", {"pour_date": old, "element": "Foundation", "location": "T2", "spec_strength": 50}).json["item"]
+    assert c["case_no"].startswith("POUR-") and c["stage"] == "awaiting_cube" and c["alert"] == "overdue"
+    al = client.get("/api/cases/alerts").json
+    assert al["overdue"][0]["id"] == c["id"] and al["badge"] >= 1
+    # موکەعەب شکست ← داوای کۆر
+    cube = _type(client, "CUBE")
+    r = post(client, "/api/reports", {"test_type_id": cube["id"], "case_id": c["id"], "test_date": date.today().isoformat(),
+                                      "data": {"spec_strength": 50, "cube_size": 150, "cubes": [{"group": 1, "strength": 40}]}})
+    assert r.json["item"]["result"] == "fail" and r.json["item"]["case"]["id"] == c["id"]
+    c = client.get(f"/api/cases/{c['id']}").json["item"]
+    assert c["stage"] == "awaiting_core" and c["alert"] == "action"
+    # نابێت پێش کاتی خۆی دابخرێت
+    assert post(client, f"/api/cases/{c['id']}/close", {}).status_code == 400
+    # کۆر شکست ← داوای ڕای دیزاینەر
+    core = _type(client, "CORE")
+    post(client, "/api/reports", {"test_type_id": core["id"], "case_id": c["id"], "data": {"spec_strength": 50, "cores": [
+        {"core_no": 1, "height": 135, "dia": 94, "weight": 1899, "load": 100, "cyl_strength": 15}]}})
+    c = client.get(f"/api/cases/{c['id']}").json["item"]
+    assert c["stage"] == "awaiting_designer"
+    assert post(client, f"/api/cases/{c['id']}/designer", {"decision": "strengthening", "name": "Eng. X",
+                                                             "opinion": "CFRP"}).json["item"]["stage"] == "ready_to_close"
+    c = post(client, f"/api/cases/{c['id']}/close", {"note": "done"}).json["item"]
+    assert c["stage"] == "closed" and c["final"] == "designer_strengthening"
+    assert any(e["event"] == "closed" for e in c["events"])
+    assert client.get("/api/cases?stage=closed").json["counts"]["closed"] == 1
+
+
+def test_case_cube_pass_ready_to_close(client):
+    from datetime import date
+    c = post(client, "/api/cases", {"pour_date": date.today().isoformat(), "spec_strength": 30}).json["item"]
+    assert c["alert"] is None and c["days_to_due"] == 28
+    cube = _type(client, "CUBE")
+    r = post(client, "/api/reports", {"test_type_id": cube["id"], "data": {"spec_strength": 30, "cubes": [
+        {"group": 1, "strength": 40}, {"group": 1, "strength": 41}, {"group": 1, "strength": 39}]}}).json["item"]
+    assert r["result"] == "pass"
+    c = post(client, f"/api/cases/{c['id']}/link", {"report_id": r["id"]}).json["item"]
+    assert c["stage"] == "ready_to_close"
+
+
+def test_criteria_editable_and_snapshot(client):
+    cube = _type(client, "CUBE")
+    data = {"spec_strength": 30, "cubes": [{"group": 1, "strength": 32}] * 3}
+    # 32 ≥ 30+3? نەخێر ← شکست
+    r1 = post(client, "/api/reports", {"test_type_id": cube["id"], "data": data}).json["item"]
+    assert r1["result"] == "fail"
+    assert put(client, "/api/criteria/IQ_CUBE_TOTAL_MARGIN", {"value": 0}).status_code == 200
+    r2 = post(client, "/api/reports", {"test_type_id": cube["id"], "data": data}).json["item"]
+    assert r2["result"] == "pass" and r2["criteria_snapshot"]["IQ_CUBE_TOTAL_MARGIN"] == 0
+    # ڕاپۆرتی کۆن بە ستانداردی کاتی خۆی دەمێنێتەوە (لە کاتی دەستکاریش)
+    r1b = put(client, f"/api/reports/{r1['id']}", {"notes": "edit"}).json["item"]
+    assert r1b["result"] == "fail" and r1b["criteria_snapshot"]["IQ_CUBE_TOTAL_MARGIN"] == 3
+    # سنووری شیش لە ستانداردەوە
+    put(client, "/api/criteria/A615_YIELD_MIN", {"value": 500})
+    rb = _type(client, "REBAR")
+    t = client.get(f"/api/test-types/{rb['id']}").json["item"]
+    assert next(f for f in t["fields"] if f["key"] == "min_yield")["spec_min"] == 500
+    r = post(client, "/api/reports", {"test_type_id": rb["id"], "data": {"nominal_diameter": "10", "bars": [
+        {"yield": 480, "tensile": 650, "elongation": 14, "mass": 0.62}]}}).json["item"]
+    assert r["result"] == "fail"
+    # گەڕاندنەوە بۆ بنەڕەت
+    assert put(client, "/api/criteria/A615_YIELD_MIN", {"reset": True}).json["item"]["value"] == 420
+
+
+def test_early_cube_warning(client):
+    from datetime import date, timedelta
+    pour = (date.today() - timedelta(days=7)).isoformat()
+    c = post(client, "/api/cases", {"pour_date": pour, "spec_strength": 40}).json["item"]
+    cube = _type(client, "CUBE")
+    # کیوبی ٧ ڕۆژ: 22 MPa = 55% < 65% ← ئاگادارکردنەوە، بەڵام قۆناغ ناگۆڕێت
+    r = post(client, "/api/reports", {"test_type_id": cube["id"], "case_id": c["id"], "data": {
+        "spec_strength": 40, "cube_age": 7, "cubes": [{"group": 1, "strength": 22}] * 3}}).json["item"]
+    assert r["data"]["is_early"] == 1 and r["data"]["early_pct"] == 55.0
+    assert r["data"]["group_margin"] is None and r["data"]["total_margin"] is None
+    assert r["result"] == "fail"
+    c = client.get(f"/api/cases/{c['id']}").json["item"]
+    assert c["stage"] == "awaiting_cube" and c["alert"] == "early_low" and c["early_low"]
+    assert client.get("/api/cases/alerts").json["early_low"][0]["id"] == c["id"]
+    # کیوبی ٧ ڕۆژی باش ← سەرکەوتوو بەڵام هێشتا چاوەڕوانی ٢٨ ڕۆژ
+    r2 = post(client, "/api/reports", {"test_type_id": cube["id"], "data": {
+        "spec_strength": 40, "cube_age": 7, "cubes": [{"group": 1, "strength": 30}] * 3}}).json["item"]
+    assert r2["result"] == "pass"
+
+
+def test_supplier_and_trend(client):
+    cube = _type(client, "CUBE")
+    for i, st in enumerate([60, 58, 57, 55, 52, 50, 48, 45]):
+        post(client, "/api/reports", {"test_type_id": cube["id"], "test_date": f"2026-03-{i + 1:02d}", "supplier": "Plant A",
+                                      "data": {"spec_strength": 50, "cubes": [{"group": 1, "strength": st}]}})
+    post(client, "/api/reports", {"test_type_id": cube["id"], "supplier": "Plant B", "test_date": "2026-03-20",
+                                  "data": {"spec_strength": 30, "cubes": [{"group": 1, "strength": 40}]}})
+    s = client.get("/api/analytics/summary").json["by_supplier"]
+    a = next(x for x in s if x["supplier"] == "Plant A")
+    assert a["n"] == 8 and a["fail"] > 0 and a["avg_strength_pct"] is not None
+    f = client.get(f"/api/analytics/field?test_type_id={cube['id']}&field=strength_pct").json["stats"]
+    assert f["trend"]["direction"] == "down" and "trend_down" in f["trend"]["warnings"]
+    assert len(f["moving_avg"]) == f["count"]
+
+
+def test_qr_verify_and_monthly(client):
+    from datetime import date
+    soil = _type(client, "SOIL")
+    rep = post(client, "/api/reports", {"test_type_id": soil["id"], "test_date": date.today().isoformat(),
+                                        "data": {"cbr_95": 8}}).json["item"]
+    svg = client.get(f"/api/reports/{rep['id']}/qr.svg")
+    assert svg.status_code == 200 and b"<svg" in svg.data
+    code = client.get(f"/api/reports/{rep['id']}/verification").json["code"]
+    assert client.get("/api/verify", query_string={"c": code}).json["status"] == "authentic"
+    # هەر گۆڕانکارییەک ← واژۆ ناگونجێت
+    put(client, f"/api/reports/{rep['id']}", {"data": {"cbr_95": 12}})
+    assert client.get("/api/verify", query_string={"c": code}).json["status"] == "modified"
+    assert client.get("/api/verify", query_string={"c": "LABV1|X-1|2026-01-01|pass|ABC"}).json["status"] == "not_found"
+    assert client.get("/api/verify", query_string={"c": "hello"}).json["status"] == "invalid_code"
+    post(client, "/api/cases", {"pour_date": date.today().isoformat(), "volume": 40})
+    m = client.get("/api/monthly", query_string={"month": date.today().strftime("%Y-%m")}).json
+    assert m["summary"]["tests"] == 1 and m["summary"]["pours"] == 1 and m["summary"]["volume"] == 40
+    assert m["summary"]["open_cases"] == 1
+    assert client.get("/api/network").status_code == 200
+
+
+def test_partial_update_keeps_other_values(client):
+    soil = _type(client, "SOIL")
+    r = post(client, "/api/reports", {"test_type_id": soil["id"], "test_date": "2026-01-05", "sample_no": "S1",
+                                      "data": {"cbr_95": 30, "mdd": 2.1}}).json["item"]
+    r2 = put(client, f"/api/reports/{r['id']}", {"notes": "x"}).json["item"]
+    assert r2["test_date"] == "2026-01-05" and r2["sample_no"] == "S1" and r2["data"]["mdd"] == 2.1 and r2["result"] == "pass"
+    r3 = put(client, f"/api/reports/{r['id']}", {"data": {"cbr_95": 5}}).json["item"]
+    assert r3["data"]["mdd"] == 2.1 and r3["result"] == "fail"

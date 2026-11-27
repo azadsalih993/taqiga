@@ -1,0 +1,124 @@
+/* باکئەپ و گەڕاندنەوە */
+(function () {
+  "use strict";
+  const App = window.App, h = App.h, t = App.t, icon = App.icon, C = App.C;
+
+  App.route("/backup", async () => {
+    const [d, st, storage] = await Promise.all([App.get("/api/backup"), App.get("/api/settings"), App.get("/api/storage").catch(() => null)]);
+    const s = st.settings;
+    const canRestore = App.can("backup.restore");
+    const reload = () => { App.updateBackupStatus(); App.render(); };
+
+    /* status */
+    const last = d.last ? new Date(d.last.replace(" ", "T")) : null;
+    const next = last && s.backup_auto_enabled ? new Date(last.getTime() + s.backup_interval_hours * 3600000) : null;
+    const ageH = last ? (Date.now() - last.getTime()) / 3600000 : null;
+    const healthy = last && ageH < s.backup_interval_hours * 2 && !d.scheduler_error;
+    const note = h("input", { type: "text", placeholder: t("backup.note_ph") });
+    const nowBtn = h("button.btn.primary.lg", { onclick: async () => {
+      nowBtn.disabled = true;
+      App.add(App.clear(nowBtn), h("span.spinner", { style: { width: "16px", height: "16px", borderTopColor: "#fff" } }), t("backup.working"));
+      try {
+        const r = await App.post("/api/backup", { note: note.value });
+        const mirr = (r.item.mirrored || []);
+        App.toast(t("backup.created") + " — " + App.fmtSize(r.item.size));
+        mirr.filter((m) => !m.ok).forEach((m) => App.toast(t("backup.mirror_failed") + ": " + m.dir + " — " + m.error, "err"));
+        reload();
+      } catch (e) { App.toast(App.errMsg(e), "err"); nowBtn.disabled = false; }
+    } }, icon("database-backup"), t("backup.now"));
+
+    const statusCard = h("div.card", h("div.card-body", h("div.row.top.wrap", { style: { gap: "24px" } },
+      h("div.kpi", { style: { padding: 0 } }, h("div.kpi-icon.tone-" + (healthy ? "green" : "amber"), icon(healthy ? "shield-check" : "alert-triangle", "lg")),
+        h("div", h("div.kpi-val", { style: { fontSize: "18px" } }, healthy ? t("backup.healthy") : last ? t("backup.attention") : t("backup.never")),
+          h("div.kpi-label", t("backup.last") + ": " + (d.last ? App.fmtDateTime(d.last) : "—")),
+          h("div.kpi-label", t("backup.next") + ": " + (s.backup_auto_enabled ? (next ? next.toISOString().slice(0, 16).replace("T", " ") : t("backup.soon")) : t("backup.auto_off"))))),
+      h("div.grow", { style: { minWidth: "260px" } }, h("div.stack.gap-sm", note, h("div", nowBtn))),
+      storage ? h("div.small", { style: { minWidth: "220px" } }, h("table.kv-table", h("tbody",
+        h("tr", h("td", t("backup.db_size")), h("td.num", App.fmtSize(storage.db))),
+        h("tr", h("td", t("backup.files_size")), h("td.num", App.fmtSize(storage.attachments))),
+        h("tr", h("td", t("backup.backups_size")), h("td.num", App.fmtSize(storage.backups)))))) : null),
+      d.scheduler_error ? h("div.alert.err.mt", icon("alert-triangle"), d.scheduler_error) : null,
+      h("div.small.muted.mt", t("backup.folder") + ": ", h("code.ltr", d.folder))));
+
+    /* list */
+    const kindBadge = (k) => h("span.badge." + ({ manual: "final", auto: "draft", startup: "draft", shutdown: "draft", pre_restore: "pending", imported: "na" }[k] || "na"), t("backup.kind_" + k));
+    const tbody = h("tbody", d.items.map((b) => h("tr",
+      h("td", h("div.num", App.fmtDateTime(b.created_at || b.modified)), h("div.small.faint.ltr", b.filename)),
+      h("td", kindBadge(b.kind)),
+      h("td.small", b.note || ""),
+      h("td.num", App.fmtSize(b.size)),
+      h("td.small", b.counts ? t("backup.counts", { r: b.counts.reports, a: b.counts.attachments }) : b.invalid ? h("span.spec-bad", t("backup.invalid")) : "—"),
+      h("td.actions-cell",
+        h("button.btn.sm", { title: t("backup.verify"), onclick: async (e) => {
+          const btn = e.target.closest("button"); btn.disabled = true;
+          const r = await App.post(`/api/backup/${b.filename}/verify`);
+          btn.disabled = false;
+          if (r.ok) App.toast(t("backup.verify_ok")); else App.toast(t("backup.verify_fail") + ": " + r.errors.join("; "), "err");
+        } }, icon("shield-check", "sm"), t("backup.verify")),
+        h("button.btn.sm.ghost.icon-only", { title: t("common.download"), onclick: () => App.download(`/api/backup/${b.filename}/download`) }, icon("download", "sm")),
+        canRestore ? h("button.btn.sm.danger-ghost", { onclick: () => restore(b) }, icon("rotate-ccw", "sm"), t("backup.restore")) : null,
+        canRestore ? h("button.btn.sm.ghost.icon-only", { title: t("common.delete"), onclick: async () => {
+          if (!(await App.confirm({ message: t("backup.confirm_delete", { f: b.filename }), danger: true }))) return;
+          await App.del(`/api/backup/${b.filename}`); reload();
+        } }, icon("trash-2", "sm")) : null))));
+
+    async function restore(b) {
+      const ok = await App.confirm({ title: t("backup.restore_title"), danger: true, confirmText: t("backup.restore"), typeToConfirm: "RESTORE",
+        message: h("div.stack", h("div", t("backup.restore_msg", { d: App.fmtDateTime(b.created_at) })), h("div.alert.warn", icon("info"), t("backup.restore_safety"))) });
+      if (!ok) return;
+      const md = App.modal({ title: t("backup.restoring"), body: h("div.row", h("span.spinner"), t("backup.working")), closeOnBackdrop: false });
+      try {
+        const r = await App.post(`/api/backup/${b.filename}/restore`, { confirm: "RESTORE" });
+        md.close();
+        await App.confirm({ title: t("backup.restored"), message: t("backup.restored_msg", { f: r.safety_backup }), confirmText: t("common.ok") });
+        location.reload();
+      } catch (e) { md.close(); App.toast(App.errMsg(e), "err"); }
+    }
+
+    const uploadInput = h("input", { type: "file", accept: ".zip", class: "hidden", onchange: async (e) => {
+      const fd = new FormData(); fd.append("file", e.target.files[0]);
+      try { await App.upload("/api/backup/upload", fd); App.toast(t("backup.uploaded")); reload(); }
+      catch (ex) { App.toast(App.errMsg(ex) + (ex.data && ex.data.details ? " — " + ex.data.details.join("; ") : ""), "err"); }
+    } });
+
+    /* settings */
+    const cfg = { backup_auto_enabled: s.backup_auto_enabled, backup_interval_hours: s.backup_interval_hours, backup_keep_auto: s.backup_keep_auto, backup_keep_manual: s.backup_keep_manual,
+      backup_on_startup: s.backup_on_startup, backup_on_exit: s.backup_on_exit, backup_mirror_dirs: (s.backup_mirror_dirs || []).join("\n") };
+    const num = (k, attrs) => h("input", Object.assign({ type: "number", min: 0, value: cfg[k], oninput: (e) => (cfg[k] = Number(e.target.value)) }, attrs || {}));
+    const settingsCard = canRestore || App.can("settings.manage") ? h("div.card", h("div.card-head", h("h3", icon("settings", "sm"), t("backup.settings"))), h("div.card-body", h("div.form-grid",
+      h("div.field.w-full", h("div.row.wrap", { style: { gap: "24px" } },
+        App.switchEl(cfg.backup_auto_enabled, (v) => (cfg.backup_auto_enabled = v), t("backup.auto_enabled")),
+        App.switchEl(cfg.backup_on_startup, (v) => (cfg.backup_on_startup = v), t("backup.on_startup")),
+        App.switchEl(cfg.backup_on_exit, (v) => (cfg.backup_on_exit = v), t("backup.on_exit")))),
+      App.field(t("backup.interval"), h("div.input-group", num("backup_interval_hours", { min: 1 }), h("span.addon", t("backup.hours"))), { cls: "w-third", hint: t("backup.interval_hint") }),
+      App.field(t("backup.keep_auto"), num("backup_keep_auto"), { cls: "w-third", hint: t("backup.keep_hint") }),
+      App.field(t("backup.keep_manual"), num("backup_keep_manual"), { cls: "w-third", hint: t("backup.keep_hint") }),
+      App.field(t("backup.mirror"), h("textarea", { rows: 3, class: "ltr mono", value: cfg.backup_mirror_dirs, placeholder: "D:\\LabBackups\nE:\\USB\\Backup\nC:\\Users\\me\\OneDrive\\LabBackup", oninput: (e) => (cfg.backup_mirror_dirs = e.target.value) }), { cls: "w-full", hint: t("backup.mirror_hint") }),
+      h("div.w-full", h("button.btn.primary", { onclick: async () => {
+        try { await App.put("/api/settings", Object.assign({}, cfg, { backup_mirror_dirs: cfg.backup_mirror_dirs.split("\n").map((x) => x.trim()).filter(Boolean) })); App.toast(t("common.saved")); reload(); }
+        catch (e) { App.toast(App.errMsg(e), "err"); }
+      } }, icon("save"), t("common.save")))))) : null;
+
+    const integrityBox = h("div");
+    const tools = h("div.card", h("div.card-head", h("h3", icon("hard-drive", "sm"), t("backup.tools"))), h("div.card-body.stack",
+      h("div.row.wrap",
+        h("button.btn", { onclick: async () => {
+          App.clear(integrityBox).appendChild(h("span.spinner"));
+          const r = await App.post("/api/backup/integrity");
+          App.clear(integrityBox).appendChild(h("div.alert." + (r.ok ? "ok" : "err"), icon(r.ok ? "circle-check" : "alert-triangle"), h("div",
+            h("div", t("backup.db_check") + ": " + r.db), h("div", t("backup.fk_errors") + ": " + r.foreign_key_errors),
+            h("div", t("backup.missing_files") + ": " + r.missing_files.length), r.missing_files.slice(0, 10).map((m) => h("div.small", "• " + m.original_name + " (#" + m.report_id + ")")))));
+        } }, icon("shield-check"), t("backup.integrity")),
+        h("button.btn", { onclick: () => App.download("/api/backup/export-all.xlsx?lang=" + App.state.lang) }, icon("file-spreadsheet"), t("backup.export_all")),
+        canRestore ? [h("button.btn", { onclick: () => uploadInput.click() }, icon("upload"), t("backup.upload")), uploadInput] : null),
+      integrityBox, h("div.small.muted", t("backup.tools_hint"))));
+
+    App.renderPage(t("nav.backup"),
+      App.pageHead(t("nav.backup"), "database-backup", null, t("backup.sub")),
+      statusCard,
+      h("div.card", h("div.card-head", h("h3", icon("archive", "sm"), t("backup.list")), h("span.badge.outline", d.items.length)),
+        d.items.length ? h("div.table-wrap", h("table.tbl", h("thead", h("tr", h("th", t("backup.date")), h("th", t("backup.kind")), h("th", t("backup.note")), h("th", t("backup.size")), h("th", t("backup.content")), h("th"))), tbody))
+          : App.empty("database-backup", t("backup.none"))),
+      h("div.grid.c2", { style: { marginTop: "16px" } }, settingsCard || h("div"), tools));
+  }, { perm: ["backup.create", "backup.restore"] });
+})();
