@@ -123,7 +123,9 @@
         h("div.stack", { style: { gap: "16px" } },
           h("div.card", h("div.card-body.stack", h("div.row.between", h("b", t("report.result")), App.resultBadge(r.result)),
             r.result_auto ? h("div.small.muted", t("form.auto_result") + ": " + t("result." + r.result_auto)) : null,
-            r.notes ? h("div", h("div.small.faint", t("report.notes")), h("div", { style: { whiteSpace: "pre-wrap" } }, r.notes)) : null)),
+            r.notes ? h("div", h("div.small.faint", t("report.notes")), C.linkify(r.notes)) : null,
+            (r.mentions || []).length ? h("div", h("div.small.faint", t("mention.refs")), h("div.ref-chips", r.mentions.map((x) => h("a.mention", { href: "#/reports/" + x.id }, "@" + x.report_no)))) : null,
+            (r.mentioned_by || []).length ? h("div", h("div.small.faint", t("mention.backrefs")), h("div.ref-chips", r.mentioned_by.map((x) => h("a.mention", { href: "#/reports/" + x.id }, "@" + x.report_no)))) : null)),
           h("div.card", h("div.card-head", h("h3", icon("tag", "sm"), t("nav.tags"))), h("div.card-body", r.tags.length ? h("div.chips", r.tags.map(App.tagChip)) : h("span.faint.small", t("tags.none_on_report")))),
           h("div.card", h("div.card-body", h("table.kv-table.small", h("tbody",
             h("tr", h("td", t("report.created_by")), h("td", r.created_by_name || r.created_by_username || "—")),
@@ -133,6 +135,12 @@
   }, { perm: "reports.view", nav: "/reports" });
 
   /* ======================= چاپ ======================= */
+  // لینکی @ژمارە ← کردنەوەی ڕاپۆرت
+  App.route("/goto", async (p, q) => {
+    try { const r = (await App.get("/api/reports/by-no", { no: q.no })).item; location.replace("#/reports/" + r.id); }
+    catch (e) { App.renderPage(t("err.generic"), App.empty("file-text", t("mention.not_found", { no: q.no || "" }))); }
+  }, { perm: "reports.view" });
+
   App.route("/reports/:id/print", async (p) => {
     const r = (await App.get("/api/reports/" + p.id)).item;
     const s = App.state.settings;

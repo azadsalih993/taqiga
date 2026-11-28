@@ -377,6 +377,75 @@
     });
   };
 
+  /* ---------- لینکی @ بۆ ڕاپۆرتەکان لە ناو تێبینی ---------- */
+  const MENTION = /@([A-Za-z0-9\u0600-\u06FF][\w\-\/.\u0600-\u06FF]*[A-Za-z0-9\u0600-\u06FF]|[A-Za-z0-9])/g;
+  App.openReportNo = async function (no) {
+    try { const r = (await App.get("/api/reports/by-no", { no })).item; App.go("#/reports/" + r.id); }
+    catch (e) { App.toast(t("mention.not_found", { no }), "err"); }
+  };
+  /** دەقی تێبینی ← دەق + لینک بۆ هەر @ژمارەی‌ڕاپۆرت */
+  C.linkify = function (text, inline) {
+    const box = h(inline ? "span" : "div", { style: { whiteSpace: "pre-wrap" } });
+    const str = String(text || "");
+    let last = 0, m;
+    MENTION.lastIndex = 0;
+    while ((m = MENTION.exec(str))) {
+      if (m.index > last) box.appendChild(document.createTextNode(str.slice(last, m.index)));
+      const no = m[1];
+      box.appendChild(h("a.mention", { href: "#/goto?no=" + encodeURIComponent(no), title: t("mention.open"), onclick: (e) => { e.preventDefault(); e.stopPropagation(); App.openReportNo(no); } }, "@" + no));
+      last = m.index + m[0].length;
+    }
+    if (last < str.length) box.appendChild(document.createTextNode(str.slice(last)));
+    return box;
+  };
+  /** textarea بە پێشنیاری ژمارەی ڕاپۆرت کاتێک @ دەنووسرێت */
+  C.mentionArea = function (ta) {
+    const wrap = h("div.mention-wrap");
+    ta.parentNode ? ta.replaceWith(wrap) : null;
+    wrap.appendChild(ta);
+    let pop = null, items = [], hi = 0, token = null, seq = 0;
+    const close = () => { pop && pop.remove(); pop = null; token = null; };
+    const insert = (no) => {
+      if (!token) return;
+      const v = ta.value;
+      const before = v.slice(0, token.start) + "@" + no + " ";
+      ta.value = before + v.slice(token.end);
+      ta.selectionStart = ta.selectionEnd = before.length;
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+      close(); ta.focus();
+    };
+    const draw = () => {
+      if (!items.length) return close();
+      if (!pop) { pop = h("div.mention-pop"); wrap.appendChild(pop); }
+      App.clear(pop);
+      items.forEach((x, i) => pop.appendChild(h("button.combo-opt" + (i === hi ? ".hi" : ""), { type: "button", onmousedown: (e) => { e.preventDefault(); insert(x.report_no); } },
+        h("span.type-dot", { style: { "--c": x.type_color } }), h("b.ltr", x.report_no), h("span.grow.small.muted.ellipsis", [x.element, x.project_name, x.test_date].filter(Boolean).join(" · ")), App.resultBadge(x.result))));
+    };
+    const check = App.debounce(async () => {
+      const pos = ta.selectionStart, v = ta.value.slice(0, pos);
+      const m = /(^|\s)@([^\s@]*)$/.exec(v);
+      if (!m) return close();
+      token = { start: pos - m[2].length - 1, end: pos };
+      const my = ++seq;
+      try {
+        const r = await App.get("/api/reports", { q: m[2], page_size: 8, sort: "created_at" });
+        if (my !== seq) return;
+        items = r.items; hi = 0; draw();
+      } catch (e) { close(); }
+    }, 200);
+    ta.addEventListener("input", check);
+    ta.addEventListener("click", check);
+    ta.addEventListener("blur", () => setTimeout(close, 150));
+    ta.addEventListener("keydown", (e) => {
+      if (!pop) return;
+      if (e.key === "ArrowDown") { e.preventDefault(); hi = Math.min(items.length - 1, hi + 1); draw(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); hi = Math.max(0, hi - 1); draw(); }
+      else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); insert(items[hi].report_no); }
+      else if (e.key === "Escape") close();
+    });
+    return wrap;
+  };
+
   const IMG = /\.(jpe?g|png|gif|webp|bmp)$/i;
   C.isImage = (name) => IMG.test(name || "");
   C.fileIcon = (name) => (/\.(xlsx?|csv)$/i.test(name) ? "file-spreadsheet" : C.isImage(name) ? "image" : /\.pdf$/i.test(name) ? "file-text" : "file");

@@ -17,7 +17,7 @@ from . import body, to_int, to_float, int_list
 from .catalog import load_type
 from ..auth import require, has_perm, current_user, audit
 from ..config import BLOCKED_EXTENSIONS, IMAGE_EXTENSIONS
-from ..db import rows, row, scalar, now, transaction, get_setting, next_counter, get_db, _write_lock
+from ..db import rows, row, scalar, execute, now, transaction, get_setting, next_counter, get_db, _write_lock
 from ..formula import compute_fields, auto_result
 from .. import criteria as criteria_mod
 from .. import extract
@@ -166,6 +166,15 @@ def get_report(rid, include_deleted=False):
     r["criteria_snapshot"] = json.loads(r.get("criteria_snapshot") or "null")
     r["case"] = row("SELECT id, case_no, pour_date, element FROM cases WHERE id=?", (r["case_id"],)) if r.get("case_id") else None
     r["tags"] = _tags_for([rid]).get(rid, [])
+    # لینکی @ : ئەو ڕاپۆرتانەی ئەم ڕاپۆرتە ئاماژەیان پێداوە + ئەوانەی ئەم ئاماژەی پێداون
+    r["mentioned_by"] = [x for x in rows("""SELECT id, report_no, notes FROM reports WHERE deleted_at IS NULL AND id != ?
+                                            AND notes LIKE ?""", (rid, f"%@{r['report_no']}%"))
+                         if r["report_no"].lower() in [m.lower() for m in mentions_in(x["notes"])]]
+    for x in r["mentioned_by"]:
+        x.pop("notes", None)
+    refs = mentions_in(r.get("notes"))
+    r["mentions"] = rows(f"SELECT id, report_no FROM reports WHERE deleted_at IS NULL AND report_no IN ({','.join('?' * len(refs))})",
+                         tuple(refs)) if refs else []
     r["attachments"] = rows("""SELECT a.*, u.full_name uploaded_by_name FROM attachments a LEFT JOIN users u ON u.id=a.uploaded_by
                                WHERE a.report_id=? AND a.deleted_at IS NULL ORDER BY a.is_source DESC, a.id""", (rid,))
     return r
@@ -468,24 +477,85 @@ def set_status(rid):
     return jsonify(item=get_report(rid))
 
 
+LOOKUP_KINDS = HEADER_TEXT_COLS + ("location", "supplier", "technician")
+
+
 @bp.get("/reports/suggestions")
 @require("reports.view", "reports.create")
 def suggestions():
-    """بەهاکانی پێشوو بۆ پێشنیاری خۆکار (ناوی کۆمپانیا، نووسینگە، ئەندازیار، بڕگە...).
-    بەهاکانی هەمان پڕۆژە لە پێشەوەن."""
+    """بەهاکانی لیستی هەڵبژاردن (بڕگە، کۆمپانیا، نووسینگە، ئەندازیار...).
+    سەرچاوە: ڕاپۆرتەکانی پێشوو + پڕۆژەکان + ئەوانەی ڕاستەوخۆ زیادکراون. هی هەمان پڕۆژە لە پێشەوەن."""
     pid = to_int(request.args.get("project_id"))
     out = {}
-    for c in HEADER_TEXT_COLS + ("location", "supplier", "technician"):
+    for c in LOOKUP_KINDS:
         vals = rows(f"""SELECT TRIM({c}) v, MAX(CASE WHEN project_id=? THEN 1 ELSE 0 END) mine, COUNT(*) n FROM reports
                         WHERE deleted_at IS NULL AND TRIM(COALESCE({c}, '')) != '' GROUP BY TRIM({c})
-                        ORDER BY mine DESC, n DESC LIMIT 60""", (pid or 0,))
-        seen = [v["v"] for v in vals]
+                        ORDER BY mine DESC, n DESC LIMIT 200""", (pid or 0,))
+        mine = [v["v"] for v in vals if v["mine"]]
+        rest = [v["v"] for v in vals if not v["mine"]]
+        extra = [x["value"] for x in rows("SELECT value, project_id FROM lookup_values WHERE kind=? ORDER BY (project_id=?) DESC, value",
+                                          (c, pid or 0))]
         if c in ("supervisor_company", "design_office", "supervisor_engineer", "office_engineer"):
-            for p in rows(f"SELECT DISTINCT TRIM({c}) v FROM projects WHERE deleted_at IS NULL AND TRIM(COALESCE({c}, '')) != ''"):
-                if p["v"] not in seen:
-                    seen.append(p["v"])
+            extra += [p["v"] for p in rows(f"SELECT DISTINCT TRIM({c}) v FROM projects WHERE deleted_at IS NULL AND TRIM(COALESCE({c}, '')) != ''")]
+        seen = []
+        for v in mine + extra + rest:
+            if v not in seen:
+                seen.append(v)
         out[c] = seen
     return jsonify(out)
+
+
+@bp.post("/reports/suggestions")
+@require("reports.create", "reports.edit")
+def add_suggestion():
+    """زیادکردنی بەهایەکی نوێ بۆ لیست ڕاستەوخۆ لە ناو فۆرمی ڕاپۆرت."""
+    d = body()
+    kind, value = d.get("kind"), (d.get("value") or "").strip()
+    if kind not in LOOKUP_KINDS or not value:
+        return jsonify(error="validation"), 400
+    execute("INSERT OR IGNORE INTO lookup_values(kind, value, project_id, created_at) VALUES(?,?,?,?)",
+            (kind, value[:200], to_int(d.get("project_id")), now()))
+    return jsonify(ok=True, value=value[:200])
+
+
+@bp.get("/reports/element-defaults")
+@require("reports.view", "reports.create")
+def element_defaults():
+    """کۆتا ئەندازیار/کۆمپانیا کە بۆ هەمان بڕگە (لە هەمان پڕۆژە) بەکارهاتووە —
+    چونکە هەر بڕگەیەک دەکرێت ئەندازیاری سەرپەرشتیاری خۆی هەبێت."""
+    el = (request.args.get("element") or "").strip()
+    if not el:
+        return jsonify(item=None)
+    pid = to_int(request.args.get("project_id"))
+    part = to_int(request.args.get("part_id"))
+    cols = "supervisor_company, design_office, supervisor_engineer, office_engineer"
+    base = f"SELECT {cols} FROM reports WHERE deleted_at IS NULL AND LOWER(TRIM(element))=LOWER(?)"
+    r = None
+    if pid and part:
+        r = row(base + " AND project_id=? AND part_id=? ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 1", (el, pid, part))
+    if not r and pid:
+        r = row(base + " AND project_id=? ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 1", (el, pid))
+    if r and not any(r.values()):
+        r = None
+    return jsonify(item=r)
+
+
+@bp.get("/reports/by-no")
+@require("reports.view")
+def report_by_no():
+    """دۆزینەوەی ڕاپۆرت بە ژمارە (بۆ لینکی @ لە تێبینییەکان)."""
+    no = (request.args.get("no") or "").strip().lstrip("@")
+    r = row("SELECT id, report_no, deleted_at FROM reports WHERE report_no=? COLLATE NOCASE", (no,))
+    if not r:
+        return jsonify(error="not_found"), 404
+    return jsonify(item=r)
+
+
+MENTION_RE = re.compile(r"@([A-Za-z0-9\u0600-\u06FF][\w\-/.]*[A-Za-z0-9\u0600-\u06FF]|[A-Za-z0-9])")
+
+
+def mentions_in(text):
+    return list(dict.fromkeys(MENTION_RE.findall(text or "")))
 
 
 @bp.post("/reports/<int:rid>/duplicate")

@@ -513,3 +513,12 @@ code, .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; f
 .parts-list { display: flex; flex-direction: column; gap: 6px; }
 .part-row { display: grid; grid-template-columns: 130px 1fr auto auto; gap: 8px; align-items: center; }
 @media (max-width: 600px) { .part-row { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- لینکی @ ---------- */
+a.mention { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); padding: 0 4px; border-radius: 5px; font-weight: 600; text-decoration: none; direction: ltr; unicode-bidi: isolate; }
+a.mention:hover { text-decoration: underline; }
+.mention-wrap { position: relative; }
+.mention-wrap textarea { width: 100%; }
+.mention-pop { position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 70; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-lg); padding: 5px; display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; }
+.mention-pop .combo-opt b { flex: none; }
+.ref-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

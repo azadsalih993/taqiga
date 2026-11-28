@@ -81,8 +81,11 @@
       HEAD_KEYS.forEach((k) => { if (p[k] && (!onlyEmpty || !rep[k])) rep[k] = p[k]; });
     };
     if (!existing && rep.project_id) applyProjectDefaults(rep.project_id, true);
-    const loadSugg = async () => {
+    let suggLoaded = false;
+    const loadSugg = async (rebuild) => {
       try { sugg = await App.get("/api/reports/suggestions", { project_id: rep.project_id || "" }); } catch (e) { sugg = {}; }
+      suggLoaded = true;
+      if (rebuild && step === 1) return build();
       for (const k of Object.keys(sugg)) {
         const dl = root.querySelector("#sg-" + k);
         if (dl) App.add(App.clear(dl), sugg[k].map((v) => h("option", { value: v })));
@@ -91,21 +94,44 @@
     const datalists = () => h("div.hidden", HEAD_KEYS.concat(["element", "location", "supplier", "technician"]).map((k) => h("datalist#sg-" + k, (sugg[k] || []).map((v) => h("option", { value: v })))));
     const bind = (key, attrs) => h("input", Object.assign({ type: "text", value: rep[key] || "", list: "sg-" + key, autocomplete: "off", oninput: (e) => { rep[key] = e.target.value; markDirty(); } }, attrs || {}));
     const dateInp = h("input", { type: "date", value: rep.test_date || "", onchange: (e) => { rep.test_date = e.target.value; markDirty(); loadPreview(); } });
+    // لیستی هەڵبژاردن بۆ خانە دەقییەکانی سەرە: هەڵبژاردن یان زیادکردنی ڕاستەوخۆ
+    const pick = (key, ph, onPicked) => C.combo({
+      items: (sugg[key] || []).concat(rep[key] && !(sugg[key] || []).includes(rep[key]) ? [rep[key]] : []).map((v) => ({ value: v, label: v })),
+      value: rep[key] || null, placeholder: ph || t("form.pick_or_add"), createLabel: t("common.add"),
+      onChange: (v) => { rep[key] = v || ""; markDirty(); onPicked && onPicked(v); },
+      onCreate: async (text) => {
+        await App.post("/api/reports/suggestions", { kind: key, value: text, project_id: rep.project_id });
+        (sugg[key] = sugg[key] || []).unshift(text);
+        return text;
+      },
+    });
+    // هەر بڕگەیەک دەکرێت ئەندازیار/کۆمپانیای جیاوازی هەبێت ← کۆتا بەهاکانی هەمان بڕگە پڕ دەکرێنەوە
+    const onElement = async (el) => {
+      if (!el) return;
+      try {
+        const r = (await App.get("/api/reports/element-defaults", { element: el, project_id: rep.project_id || "", part_id: rep.part_id || "" })).item;
+        if (r) {
+          let n = 0;
+          HEAD_KEYS.forEach((k) => { if (r[k] && rep[k] !== r[k]) { rep[k] = r[k]; n++; } });
+          if (n) { build(); App.toast(t("form.element_filled", { e: el })); }
+        }
+      } catch (e) { /* ignore */ }
+    };
     const partBox = h("div");
     const renderPart = () => App.clear(partBox).appendChild(C.partPicker(rep.project_id, rep.part_id, (v) => { rep.part_id = v; markDirty(); }));
     const headerGrid = () => h("div.form-grid",
       h("div.field.w-half" + (errors.project_id ? ".invalid" : ""), h("label.lbl", t("report.project"), h("span.req", "*")),
         C.projectPicker(rep.project_id, (v) => {
           rep.project_id = v; rep.part_id = null; markDirty(); loadPreview();
-          applyProjectDefaults(v, false); loadSugg(); build();
+          applyProjectDefaults(v, false); loadSugg(true);
         }), h("div.hint", t("form.project_hint"))),
       h("div.field.w-half", h("label.lbl", t("report.part")), partBox, h("div.hint", t("form.part_hint"))),
-      App.field(t("report.element"), bind("element", { placeholder: t("form.element_ph") }), { cls: "w-full" }),
+      App.field(t("report.element"), pick("element", t("form.element_pick"), onElement), { cls: "w-full", hint: t("form.element_hint") }),
       h("div.form-sep", icon("users", "sm"), t("form.supervision")),
-      App.field(t("report.supervisor_company"), bind("supervisor_company"), { cls: "w-half" }),
-      App.field(t("report.design_office"), bind("design_office"), { cls: "w-half" }),
-      App.field(t("report.supervisor_engineer"), bind("supervisor_engineer"), { cls: "w-half" }),
-      App.field(t("report.office_engineer"), bind("office_engineer"), { cls: "w-half" }),
+      App.field(t("report.supervisor_company"), pick("supervisor_company"), { cls: "w-half" }),
+      App.field(t("report.design_office"), pick("design_office"), { cls: "w-half" }),
+      App.field(t("report.supervisor_engineer"), pick("supervisor_engineer"), { cls: "w-half" }),
+      App.field(t("report.office_engineer"), pick("office_engineer"), { cls: "w-half" }),
       h("div.form-sep", icon("file-text", "sm"), t("form.report_details")),
       h("div.field.w-third", h("label.lbl", t("report.report_no")), rno, h("div.hint", t("form.report_no_hint"))),
       h("div.field.w-third" + (errors.test_date ? ".invalid" : ""), h("label.lbl", t("report.test_date"), h("span.req", "*")), dateInp, errors.test_date ? h("div.err", t("valid." + errors.test_date)) : null),
@@ -233,7 +259,8 @@
     const attachCard = App.can("attachments.upload") ? h("div.card", h("div.card-head", h("h3", icon("paperclip", "sm"), t("files.attachments"))),
       h("div.card-body", C.dropzone({ onFiles: (fs) => { fs.forEach((f) => pending.push({ file: f, caption: "" })); markDirty(); renderFiles(); } }), filesBox)) : null;
 
-    const notes = h("textarea", { rows: 3, value: rep.notes || "", oninput: (e) => { rep.notes = e.target.value; markDirty(); } });
+    const notes = h("textarea", { rows: 3, value: rep.notes || "", placeholder: t("mention.ph"), oninput: (e) => { rep.notes = e.target.value; markDirty(); } });
+    const notesBox = C.mentionArea(notes);
 
     /* --- save --- */
     const btnDraft = h("button.btn", { type: "button", onclick: () => save("draft") }, icon("save"), t("form.save_draft"));
@@ -299,7 +326,7 @@
           h("div.card", h("div.card-head", h("h3", icon("info", "sm"), t("form.step_head")), h("div.actions", h("span.small.muted", t("form.step_head_sub")))), h("div.card-body", headerGrid())),
           h("div.sticky-foot", h("button.btn.primary", { type: "button", onclick: () => goStep(2) }, t("form.next_data"), icon("chevron-right", "flip-rtl")),
             existing ? btnDraft : null, h("span.grow"), h("span.small.faint", t("form.step_hint"))));
-        loadSugg();
+        if (!suggLoaded) loadSugg(true);
         return;
       }
       renderData(); renderResult(); renderTags(); renderFiles();
@@ -314,7 +341,7 @@
           legacy.length ? h("div.alert.info.mt", icon("archive"), h("div", h("b", t("form.legacy_fields")), h("div.small", legacy.map((f) => App.lbl(f) + ": " + JSON.stringify(rep.data[f.key])).join(" · ")))) : null)),
         h("div.grid.c2", { style: { marginTop: "16px" } },
           h("div.card", h("div.card-head", h("h3", icon("circle-check", "sm"), t("report.result")), h("div.actions", h("span.small.muted", t("form.auto_result") + ": "), autoBadge)),
-            h("div.card-body.stack", resultGroup, App.field(t("report.notes"), notes))),
+            h("div.card-body.stack", resultGroup, App.field(t("report.notes"), notesBox, { hint: t("mention.hint") }))),
           h("div.card", h("div.card-head", h("h3", icon("tag", "sm"), t("nav.tags"))), h("div.card-body", tagsBox))),
         attachCard,
         h("div.sticky-foot", h("button.btn.ghost", { type: "button", onclick: () => goStep(1) }, icon("chevron-left", "flip-rtl"), t("form.back_head")),

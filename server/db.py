@@ -268,7 +268,18 @@ MIGRATIONS = [
     CREATE INDEX idx_reports_part ON reports(part_id);
     ALTER TABLE cases ADD COLUMN part_id INTEGER REFERENCES project_parts(id);
     """,
-    # ---- v4 (نموونە بۆ داهاتوو) ----
+    # ---- v4: لیستی بەهاکان (بڕگە، کۆمپانیا، ئەندازیار...) بۆ لیستی هەڵبژاردن ----
+    """
+    CREATE TABLE lookup_values (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        value TEXT NOT NULL,
+        project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        UNIQUE(kind, value)
+    );
+    """,
+    # ---- v5 (نموونە بۆ داهاتوو) ----
     # "ALTER TABLE reports ADD COLUMN weather TEXT;",
 ]
 

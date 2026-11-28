@@ -603,3 +603,26 @@ def test_backup_folder_change(client, tmp_path):
     assert paths.backups == paths.default_backups
     r = put(client, "/api/backup/folder", {"path": ""})
     assert r.json["custom_folder"] is None
+
+
+def test_lookups_element_defaults_and_mentions(client):
+    pid = post(client, "/api/projects", {"name": "P"}).json["id"]
+    assert post(client, "/api/reports/suggestions", {"kind": "supervisor_engineer", "value": "Eng. New", "project_id": pid}).json["ok"]
+    assert post(client, "/api/reports/suggestions", {"kind": "bad", "value": "x"}).status_code == 400
+    assert "Eng. New" in client.get(f"/api/reports/suggestions?project_id={pid}").json["supervisor_engineer"]
+    t = cube_type(client)
+    a = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01", "project_id": pid, "element": "Slab",
+                                      "supervisor_engineer": "Eng. Slab"}).json["item"]
+    post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-02", "project_id": pid, "element": "Column",
+                                  "supervisor_engineer": "Eng. Col"})
+    d = client.get(f"/api/reports/element-defaults?element=slab&project_id={pid}").json["item"]
+    assert d["supervisor_engineer"] == "Eng. Slab"
+    assert client.get(f"/api/reports/element-defaults?element=Beam&project_id={pid}").json["item"] is None
+    b = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-03",
+                                      "notes": f"see @{a['report_no']}, and @NOPE-1."}).json["item"]
+    assert client.get(f"/api/reports/by-no?no=@{a['report_no']}").json["item"]["id"] == a["id"]
+    assert client.get("/api/reports/by-no?no=NOPE-1").status_code == 404
+    full_b = client.get(f"/api/reports/{b['id']}").json["item"]
+    assert [x["report_no"] for x in full_b["mentions"]] == [a["report_no"]]
+    full_a = client.get(f"/api/reports/{a['id']}").json["item"]
+    assert [x["id"] for x in full_a["mentioned_by"]] == [b["id"]]

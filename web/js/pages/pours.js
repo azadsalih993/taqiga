@@ -36,7 +36,7 @@
         App.field(t("pours.volume"), h("div.input-group", inp("volume", { inputmode: "decimal", class: "num" }), h("span.addon", "m³")), { cls: "w-third" }),
         App.field(t("report.supplier"), inp("supplier"), { cls: "w-third" }),
         App.field(t("pours.cube_id"), inp("cube_id", { placeholder: "FT2" }), { cls: "w-third" }),
-        App.field(t("report.notes"), h("textarea", { rows: 2, value: d.notes || "", oninput: (e) => (d.notes = e.target.value) }), { cls: "w-full" }),
+        App.field(t("report.notes"), C.mentionArea(h("textarea", { rows: 2, value: d.notes || "", placeholder: t("mention.ph"), oninput: (e) => (d.notes = e.target.value) })), { cls: "w-full" }),
         h("datalist#pour-elements", ELEMENTS.map((x) => h("option", { value: x })))),
       footer: [h("button.btn", { onclick: () => md.close() }, t("common.cancel")), h("button.btn.primary", { onclick: async () => {
         try {
@@ -209,7 +209,7 @@
       h("ul.timeline", c.events.map((e) => {
         let d = null; try { d = JSON.parse(e.details || "null"); } catch (x) {}
         const extra = d ? d.text || d.report_no || (d.decision ? t("decision." + d.decision) : "") || d.note || d.name || "" : "";
-        return h("li", h("div.row.between", h("span", h("b", t("event." + e.event)), extra ? " — " + extra : ""), h("span.small.faint", (e.username || "") + " · " + App.fmtDateTime(e.created_at))));
+        return h("li", h("div.row.between", h("span", h("b", t("event." + e.event)), extra ? [" — ", e.event === "note" ? C.linkify(extra, true) : extra] : ""), h("span.small.faint", (e.username || "") + " · " + App.fmtDateTime(e.created_at))));
       }))));
 
     App.renderPage(c.case_no,
@@ -230,6 +230,6 @@
           info(t("report.project"), c.project_name), info(t("report.part"), c.part_name), info(t("report.element"), c.element), info(t("report.location"), c.location),
           info(t("pours.spec"), c.spec_strength != null ? c.spec_strength + " MPa" : null), info(t("pours.volume"), c.volume != null ? c.volume + " m³" : null),
           info(t("report.supplier"), c.supplier), info(t("pours.cube_id"), c.cube_id),
-          c.notes ? info(t("report.notes"), h("div", { style: { whiteSpace: "pre-wrap" } }, c.notes)) : null)))));
+          c.notes ? info(t("report.notes"), C.linkify(c.notes)) : null)))));
   }, { perm: "cases.view", nav: "/pours" });
 })();
