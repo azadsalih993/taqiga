@@ -16,6 +16,7 @@ from .reports import build_workbook, _base_select, _report_out, _tags_for
 from ..auth import require, current_user, audit
 from .. import backup as bk
 from ..db import rows, get_setting
+from ..config import data_location_risk
 
 bp = Blueprint("backup", __name__, url_prefix="/api/backup")
 
@@ -54,6 +55,9 @@ def list_all():
                    mirror_failed=bool(mstat and any(not r["ok"] for r in mstat.get("results", []))),
                    free_space=bk.free_space(paths.backups), data_size=bk.estimate_size(paths),
                    db_health=current_app.config.get("DB_HEALTH"),
+                   integrity_alert=bk.integrity_alert(paths), clock_problem=bk.clock_problem(paths),
+                   location_risk=data_location_risk(paths.root), data_dir=paths.root,
+                   damaged=[b["filename"] for b in items if b.get("verified") and not b["verified"]["ok"]],
                    custom_folder=paths.custom_backup_dir(),
                    custom_unavailable=bool(paths.custom_backup_dir()) and paths.backups == paths.default_backups,
                    can_pick=bool(current_app.config.get("WEBVIEW_WINDOW")), last=bk.last_backup_time(paths),
@@ -78,7 +82,9 @@ def verify(name):
     p = _file(name)
     if not p:
         return jsonify(error="not_found"), 404
-    return jsonify(bk.verify_backup(p, _paths()))
+    res = bk.verify_backup(p, _paths())
+    bk.record_verify(_paths(), name, res)
+    return jsonify(res)
 
 
 @bp.get("/<name>/download")
@@ -96,9 +102,13 @@ def delete(name):
     p = _file(name)
     if not p:
         return jsonify(error="not_found"), 404
-    os.remove(p)
-    audit("delete", "backup", None, {"file": name})
-    return jsonify(ok=True)
+    items = bk.list_backups(_paths())
+    # نوێترین باکئەپ ناسڕدرێتەوە — هەمیشە لانیکەم یەک کۆپی دەمێنێت
+    if items and items[0]["filename"] == name:
+        return jsonify(error="cannot_delete_latest"), 400
+    bk.soft_delete(_paths(), name)
+    audit("delete", "backup", None, {"file": name, "hold_days": bk.HOLD_DAYS})
+    return jsonify(ok=True, hold_days=bk.HOLD_DAYS)
 
 
 @bp.post("/<name>/restore")
@@ -142,19 +152,44 @@ def upload():
 @bp.post("/integrity")
 @require("backup.create", "backup.restore")
 def integrity():
-    """پشکنینی دروستی بنکەی داتای ئێستا و بوونی فایلی هاوپێچەکان."""
+    """پشکنینی دروستی بنکەی داتای ئێستا + بوونی هەموو فایلەکان + (deep=1) بەراوردی SHA-256 ی
+    هەر فایلێک لەگەڵ ئەوەی لە کاتی بارکردن تۆمارکراوە (دۆزینەوەی فایلی تێکچوو یان دەستکاریکراو)."""
     paths = _paths()
+    deep = request.args.get("deep") == "1" or body().get("deep")
     con = sqlite3.connect(paths.db)
     try:
         res = con.execute("PRAGMA integrity_check").fetchone()[0]
         fk = con.execute("PRAGMA foreign_key_check").fetchall()
     finally:
         con.close()
-    missing = []
-    for a in rows("SELECT id, report_id, original_name, stored_path FROM attachments WHERE deleted_at IS NULL"):
-        if not os.path.exists(os.path.join(paths.attachments, a["stored_path"])):
+    missing, modified, checked = [], [], 0
+    recs = [dict(a, kind="report") for a in rows("""SELECT id, report_id, original_name, stored_path, sha256 FROM attachments
+                                                     WHERE deleted_at IS NULL""")]
+    recs += [dict(a, kind="case") for a in rows("""SELECT id, case_id, original_name, stored_path, sha256 FROM case_files
+                                                   WHERE deleted_at IS NULL""")]
+    for a in recs:
+        full = os.path.join(paths.attachments, a["stored_path"])
+        if not os.path.exists(full):
             missing.append(a)
-    return jsonify(db=res, foreign_key_errors=len(fk), missing_files=missing, ok=(res == "ok" and not fk and not missing))
+        elif deep and a.get("sha256"):
+            checked += 1
+            if bk.sha256_file(full) != a["sha256"]:
+                modified.append(a)
+    for a in missing + modified:
+        a.pop("sha256", None)
+    ok = res == "ok" and not fk and not missing and not modified
+    audit("integrity_check", "backup", None, {"deep": bool(deep), "ok": ok, "missing": len(missing), "modified": len(modified)})
+    return jsonify(db=res, foreign_key_errors=len(fk), missing_files=missing, modified_files=modified,
+                   checked=checked, deep=bool(deep), ok=ok)
+
+
+@bp.post("/integrity/accept")
+@require("backup.restore")
+def accept_integrity():
+    """«تێگەیشتم»: ئەو فایلانەی ئێستا گۆڕاو/ونبوون قبوڵ دەکرێن؛ کێشەی نوێ هەر ئاگادار دەکاتەوە."""
+    n = bk.accept_alert(_paths(), current_user()["username"])
+    audit("accept_integrity_alert", "backup", None, {"files": n})
+    return jsonify(ok=True, accepted=n)
 
 
 @bp.get("/export-all.xlsx")

@@ -291,6 +291,17 @@ def get_settings():
     return jsonify(settings=out)
 
 
+SETTING_LIMITS = {
+    "backup_interval_hours": (1, 720),     # ١ کاتژمێر تا ٣٠ ڕۆژ
+    "backup_keep_auto": (0, 1000),         # 0 = هەمووی بهێڵەرەوە
+    "backup_keep_manual": (0, 1000),
+    "max_upload_mb": (1, 2048),
+    "page_size": (5, 500),
+    "report_seq_digits": (1, 8),
+    "lan_port": (1024, 65535),
+}
+
+
 @bp.put("/settings")
 @require("settings.manage", "backup.create")
 def put_settings():
@@ -312,6 +323,10 @@ def put_settings():
                 v = bool(v)
             elif isinstance(default, int):
                 v = to_int(v, default)
+                # سنووری بەهاکان — بەهای هەڵە (بۆ نموونە 0 یان سالب) نابێت باکئەپ تێکبدات
+                lo, hi = SETTING_LIMITS.get(k, (None, None))
+                if lo is not None:
+                    v = max(lo, min(hi, v))
             elif isinstance(default, list) and isinstance(v, str):
                 v = [x.strip() for x in v.splitlines() if x.strip()]
             set_setting(k, v, con)

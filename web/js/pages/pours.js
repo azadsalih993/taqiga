@@ -105,11 +105,15 @@
     /* stepper */
     const stepIdx = { awaiting_cube: 1, awaiting_core: 2, awaiting_designer: 3, ready_to_close: 4, closed: 5 }[c.stage];
     const cubePassed = c.cube_result === "pass", corePassed = c.core_result === "pass";
+    const coreFailed = c.core_result === "fail";
+    // ئەنجام: pass=سەوز، fail=سوور، pending=چاوەڕوان (هێشتا هەموو ڕاپۆرتەکان ئەنجامیان نییە)
+    const st = (res, idx) => res === "pass" ? "done" : res === "fail" ? "bad" : stepIdx === idx ? "current" : "todo";
+    const resLabel = (res, n) => t("result." + res) + (res === "fail" && n > 1 ? " ×" + n : "");
     const steps = [
       ["pours.step_pour", c.pour_date, "done"],
-      ["pours.step_cube", c.cube_result ? t("result." + c.cube_result) : t("pours.due") + " " + c.due_date, c.cube_result ? (cubePassed ? "done" : "bad") : stepIdx === 1 ? "current" : "todo"],
-      ["pours.step_core", cubePassed ? t("pours.not_needed") : c.core_result ? t("result." + c.core_result) : "—", cubePassed ? "skip" : c.core_result ? (corePassed ? "done" : "bad") : stepIdx === 2 ? "current" : "todo"],
-      ["pours.step_designer", cubePassed || corePassed ? t("pours.not_needed") : c.designer_decision ? t("decision." + c.designer_decision) : "—", cubePassed || corePassed ? "skip" : c.designer_decision ? "done" : stepIdx === 3 ? "current" : "todo"],
+      ["pours.step_cube", c.cube_result ? resLabel(c.cube_result, c.cube_fail_count) : t("pours.due") + " " + c.due_date, st(c.cube_result, 1)],
+      ["pours.step_core", cubePassed && !c.core_result ? t("pours.not_needed") : c.core_result ? resLabel(c.core_result, c.core_fail_count) : "—", cubePassed && !c.core_result ? "skip" : st(c.core_result, 2)],
+      ["pours.step_designer", !coreFailed && (cubePassed || corePassed) ? t("pours.not_needed") : c.designer_decision ? t("decision." + c.designer_decision) : "—", !coreFailed && (cubePassed || corePassed) ? "skip" : c.designer_decision ? "done" : stepIdx === 3 ? "current" : "todo"],
       ["pours.step_close", c.closed_at ? App.fmtDate(c.closed_at) : "—", c.closed_at ? "done" : stepIdx === 4 ? "current" : "todo"],
     ];
     const COL = { done: "var(--ok)", bad: "var(--bad)", current: "var(--accent)", todo: "var(--border-strong)", skip: "var(--text-3)" };

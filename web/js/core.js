@@ -363,7 +363,10 @@
       const ok = await App.confirm({ title: t("common.unsaved_title"), message: t("common.unsaved_msg"), danger: true, confirmText: t("common.leave") });
       if (!ok) { history.replaceState(null, "", lastHash || "#/dashboard"); return; }
       App.state.dirty = false;
+      // بەکارهێنەر بە ئاگاداری گۆڕانکارییەکانی فڕێدا ← ڕەشنووسی پاشەکەوتکراوی خۆکاریش دەسڕدرێتەوە
+      if (App.onDiscard) { try { App.onDiscard(); } catch (e) { /* ignore */ } }
     }
+    if (location.hash !== lastHash) App.onDiscard = null;
     lastHash = location.hash;
     const { path, query } = App.parseHash();
     for (const r of routes) {
@@ -376,6 +379,7 @@
       try { await r.handler(params, query); }
       catch (e) { console.error(e); App.renderPage(t("err.generic"), h("div.alert.err", App.icon("alert-triangle"), App.errMsg(e))); }
       window.scrollTo(0, 0);
+      if (App.pendingReminder && App.updateCaseAlerts) setTimeout(() => App.updateCaseAlerts(true), 300);
       return;
     }
     App.go("#/dashboard");

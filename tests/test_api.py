@@ -762,3 +762,219 @@ def test_pre_upgrade_backup(tmp_path):
     con = sqlite3.connect(p.db)
     assert con.execute("PRAGMA user_version").fetchone()[0] == 4 and con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     con.close()
+
+
+def _upload_png(client, rid, name="p.png", data=b"\x89PNG fake image"):
+    return client.post(f"/api/reports/{rid}/attachments", data={"files": (io.BytesIO(data), name, "image/png")},
+                       headers=H, content_type="multipart/form-data")
+
+
+def test_modified_attachment_detected_and_history_protected(client):
+    from server import backup as bk
+    paths = client.app_.config["PATHS"]
+    t = cube_type(client)
+    rep = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01"}).json["item"]
+    _upload_png(client, rep["id"])
+    first = bk.create_backup(paths, kind="manual")
+    assert not first["warnings"] and bk.integrity_alert(paths) is None
+    # ransomware / bit-rot: فایلەکە دەگۆڕێت
+    a = client.get(f"/api/reports/{rep['id']}").json["item"]["attachments"][0]
+    with open(os.path.join(paths.attachments, a["stored_path"]), "wb") as f:
+        f.write(b"ENCRYPTED!!")
+    # با retention هەموو باکئەپە کۆنەکان بسڕێتەوە ئەگەر ڕێگەی پێبدرێت
+    put(client, "/api/settings", {"backup_keep_auto": 1, "backup_keep_manual": 1})
+    second = bk.create_backup(paths, kind="manual")
+    assert second["warnings"]["modified"] == [a["stored_path"]]
+    alert = client.get("/api/backup").json["integrity_alert"]
+    assert alert and alert["modified"] == [a["stored_path"]]
+    # باکئەپی یەکەم (کە وەشانی دروستی فایلەکەی تێدایە) نەسڕاوەتەوە
+    assert os.path.exists(os.path.join(paths.backups, first["filename"]))
+
+
+def test_periodic_verification_finds_damaged_backup(client):
+    from server import backup as bk
+    paths = client.app_.config["PATHS"]
+    info = bk.create_backup(paths, kind="manual")
+    p = os.path.join(paths.backups, info["filename"])
+    with open(p, "r+b") as f:          # تێکدانی فایلی باکئەپ لەسەر دیسک
+        f.seek(os.path.getsize(p) // 2)
+        f.write(b"\x00" * 64)
+    bk._describe_cache.clear()
+    d = bk.verify_status(paths)
+    d["files"][info["filename"]]["at"] = "2000-01-01 00:00:00"
+    with open(bk._verify_file(paths), "w") as f:
+        json.dump(d, f)
+    res = bk.maybe_verify_one(paths)
+    assert res["file"] == info["filename"] and res["ok"] is False
+    assert client.get("/api/backup").json["damaged"] == [info["filename"]]
+    assert bk.maybe_verify_one(paths) is None  # ڕۆژانە یەک جار
+
+
+def test_backup_delete_protects_latest_and_holds(client):
+    from server import backup as bk
+    paths = client.app_.config["PATHS"]
+    a = bk.create_backup(paths, kind="manual")["filename"]
+    import time as _t
+    _t.sleep(1.1)
+    b = bk.create_backup(paths, kind="manual")["filename"]
+    r = client.delete(f"/api/backup/{b}", headers=H)
+    assert r.status_code == 400 and r.json["error"] == "cannot_delete_latest"
+    assert client.delete(f"/api/backup/{a}", headers=H).status_code == 200
+    assert not os.path.exists(os.path.join(paths.backups, a))
+    assert os.path.exists(os.path.join(paths.backups, bk.HOLD_DIR, a))
+    assert a not in [x["filename"] for x in client.get("/api/backup").json["items"]]
+
+
+def test_writes_blocked_during_restore(client):
+    from server import backup as bk
+    t = cube_type(client)
+    bk.RESTORING.set()
+    try:
+        r = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01"})
+        assert r.status_code == 503 and r.json["error"] == "maintenance"
+        assert client.get("/api/reports").status_code == 200
+    finally:
+        bk.RESTORING.clear()
+
+
+def test_restore_ignores_unlisted_zip_entries(client):
+    import zipfile as zf
+    from server import backup as bk
+    paths = client.app_.config["PATHS"]
+    info = bk.create_backup(paths, kind="manual")
+    p = os.path.join(paths.backups, info["filename"])
+    with zf.ZipFile(p, "a") as z:
+        z.writestr("attachments/evil.exe", b"MZ")
+    bk._describe_cache.clear()
+    bk.restore_backup(paths, p, 99)
+    assert not os.path.exists(os.path.join(paths.attachments, "evil.exe"))
+
+
+def test_future_dated_backup_does_not_stop_auto_backups(client):
+    import shutil as _sh
+    from server import backup as bk
+    paths = client.app_.config["PATHS"]
+    info = bk.create_backup(paths, kind="manual")
+    future = "backup_20991231_120000_auto.zip"
+    _sh.copy(os.path.join(paths.backups, info["filename"]), os.path.join(paths.backups, future))
+    # manifest ی کۆپییەکە بەرواری ئێستای تێدایە؛ بۆ تاقیکردنەوە describe بەرواری داهاتوو دەگەڕێنێت
+    orig = bk.describe
+
+    def fake(zp):
+        d = orig(zp)
+        if os.path.basename(zp) == future:
+            d["created_at"] = "2099-12-31 12:00:00"
+        return d
+    bk.describe = fake
+    try:
+        assert bk.clock_problem(paths) is True
+        assert bk.last_backup_time(paths) < "2099"
+    finally:
+        bk.describe = orig
+
+
+def test_case_any_failing_cube_requires_core(client):
+    """هەر موکەعەبێک دەرنەچوو ← داوای کۆر (ڕاپۆرتێکی سەرکەوتووی دواتر شکستەکە ناشارێتەوە)."""
+    from datetime import date
+    cube, core = _type(client, "CUBE"), _type(client, "CORE")
+    c = post(client, "/api/cases", {"pour_date": date.today().isoformat(), "spec_strength": 30}).json["item"]
+    ok = {"spec_strength": 30, "cube_age": 28, "cubes": [{"group": 1, "strength": s} for s in (40, 41, 39)]}
+    bad = {"spec_strength": 30, "cube_age": 28, "cubes": [{"group": 1, "strength": s} for s in (20, 21, 22)]}
+    r1 = post(client, "/api/reports", {"test_type_id": cube["id"], "case_id": c["id"], "test_date": "2026-01-01", "data": bad}).json["item"]
+    r2 = post(client, "/api/reports", {"test_type_id": cube["id"], "case_id": c["id"], "test_date": "2026-01-02", "data": ok}).json["item"]
+    assert r1["result"] == "fail" and r2["result"] == "pass"
+    c = client.get(f"/api/cases/{c['id']}").json["item"]
+    assert c["stage"] == "awaiting_core" and c["cube_result"] == "fail" and c["cube_fail_count"] == 1
+    # کۆر سەرکەوتوو ← ئامادەی داخستن
+    post(client, "/api/reports", {"test_type_id": core["id"], "case_id": c["id"], "data": {"spec_strength": 30, "cores": [
+        {"core_no": 1, "height": 135, "dia": 94, "weight": 1899, "load": 300, "cyl_strength": 30}]}})
+    c = client.get(f"/api/cases/{c['id']}").json["item"]
+    assert c["stage"] == "ready_to_close"
+    c = post(client, f"/api/cases/{c['id']}/close", {}).json["item"]
+    assert c["final"] == "pass_by_core"
+
+
+def test_case_pending_cube_keeps_waiting_and_failed_core_needs_designer(client):
+    from datetime import date
+    cube, core = _type(client, "CUBE"), _type(client, "CORE")
+    c = post(client, "/api/cases", {"pour_date": date.today().isoformat(), "spec_strength": 30}).json["item"]
+    ok = {"spec_strength": 30, "cube_age": 28, "cubes": [{"group": 1, "strength": s} for s in (40, 41, 39)]}
+    post(client, "/api/reports", {"test_type_id": cube["id"], "case_id": c["id"], "data": ok})
+    # گروپی دووەم هێشتا ئەنجامی نییە ← هێشتا چاوەڕوان
+    post(client, "/api/reports", {"test_type_id": cube["id"], "case_id": c["id"], "data": {"spec_strength": 30}})
+    c = client.get(f"/api/cases/{c['id']}").json["item"]
+    assert c["stage"] == "awaiting_cube" and c["cube_result"] == "pending"
+    # کۆری شکستخواردوو هەمیشە ڕای دیزاینەری پێویستە
+    post(client, "/api/reports", {"test_type_id": core["id"], "case_id": c["id"], "data": {"spec_strength": 30, "cores": [
+        {"core_no": 1, "height": 135, "dia": 94, "weight": 1899, "load": 60, "cyl_strength": 8}]}})
+    c = client.get(f"/api/cases/{c['id']}").json["item"]
+    assert c["stage"] == "awaiting_designer"
+
+
+def test_qr_v2_protects_header_and_v1_still_verifies(client):
+    import hashlib as _h
+    import hmac as _hm
+    pid = post(client, "/api/projects", {"name": "P1", "parts": [{"name": "T1"}]}).json["id"]
+    t = cube_type(client)
+    rep = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01", "project_id": pid,
+                                        "element": "Slab L3", "lab_name": "Lab A"}).json["item"]
+    code = client.get(f"/api/reports/{rep['id']}/verification").json["code"]
+    assert code.startswith("LABV2|")
+    v = client.get("/api/verify", query_string={"c": code}).json
+    assert v["status"] == "authentic" and v["report"]["element"] == "Slab L3" and v["report"]["lab_name"] == "Lab A"
+    # گۆڕینی بڕگە (بۆ نموونە بۆ بەستنەوەی ئەنجامێکی باش بە بڕگەیەکی تر) ← modified
+    put(client, f"/api/reports/{rep['id']}", {"element": "Column C5"})
+    assert client.get("/api/verify", query_string={"c": code}).json["status"] == "modified"
+    # کۆدە کۆنەکانی LABV1 (چاپکراو پێش ئەم وەشانە) هەر کار دەکەن
+    r = client.get(f"/api/reports/{rep['id']}").json["item"]
+    data = json.dumps(r["data"], sort_keys=True, ensure_ascii=False)
+    msg = f"{r['report_no']}|{r['test_date']}|{r['result']}|{r['status']}|{data}".encode()
+    key = client.app_.config["SECRET_KEY"].encode()
+    sig = _hm.new(key, msg, _h.sha256).hexdigest()[:12].upper()
+    v1 = f"LABV1|{r['report_no']}|{r['test_date']}|{r['result']}|{sig}"
+    assert client.get("/api/verify", query_string={"c": v1}).json["status"] == "authentic"
+
+
+def test_settings_are_clamped(client):
+    s = put(client, "/api/settings", {"backup_interval_hours": -5, "backup_keep_auto": -3, "max_upload_mb": 0}).json["settings"]
+    assert s["backup_interval_hours"] == 1 and s["backup_keep_auto"] == 0 and s["max_upload_mb"] == 1
+
+
+def test_deep_integrity_finds_modified_file(client):
+    paths = client.app_.config["PATHS"]
+    t = cube_type(client)
+    rep = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01"}).json["item"]
+    _upload_png(client, rep["id"])
+    assert post(client, "/api/backup/integrity", {"deep": True}).json["ok"] is True
+    a = client.get(f"/api/reports/{rep['id']}").json["item"]["attachments"][0]
+    with open(os.path.join(paths.attachments, a["stored_path"]), "ab") as f:
+        f.write(b"x")
+    r = post(client, "/api/backup/integrity", {"deep": True}).json
+    assert r["ok"] is False and r["modified_files"][0]["id"] == a["id"] and r["checked"] == 1
+    assert post(client, "/api/backup/integrity", {}).json["ok"] is True  # پشکنینی خێرا تەنها بوونی فایل
+
+
+def test_data_location_risk_detection():
+    from server.config import data_location_risk
+    assert data_location_risk("/home/u/OneDrive - Company/LabData") == "cloud"
+    assert data_location_risk("/home/u/Dropbox/lab") == "cloud"
+    assert data_location_risk("//server/share/lab") == "network"
+    assert data_location_risk("/home/u/AppData/Roaming/ConstructionLab") is None
+
+
+def test_accepting_integrity_alert_reenables_pruning_but_new_problems_alert_again(client):
+    from server import backup as bk
+    paths = client.app_.config["PATHS"]
+    t = cube_type(client)
+    rep = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01"}).json["item"]
+    _upload_png(client, rep["id"], "a.png", b"\x89PNG one")
+    _upload_png(client, rep["id"], "b.png", b"\x89PNG two")
+    atts = client.get(f"/api/reports/{rep['id']}").json["item"]["attachments"]
+    os.remove(os.path.join(paths.attachments, atts[0]["stored_path"]))     # فایلێک بۆ هەمیشە ونبوو
+    assert bk.create_backup(paths, kind="manual")["warnings"]["missing"] == [atts[0]["stored_path"]]
+    assert post(client, "/api/backup/integrity/accept", {}).json["accepted"] == 1
+    assert client.get("/api/backup").json["integrity_alert"] is None
+    assert bk.create_backup(paths, kind="manual")["warnings"] == {}            # ئیتر ڕێگری لە ڕێکخستن ناکات
+    with open(os.path.join(paths.attachments, atts[1]["stored_path"]), "wb") as f:  # کێشەیەکی نوێ
+        f.write(b"changed")
+    assert bk.create_backup(paths, kind="manual")["warnings"]["modified"] == [atts[1]["stored_path"]]

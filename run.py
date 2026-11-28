@@ -34,6 +34,38 @@ def free_port(preferred):
         return s.getsockname()[1]
 
 
+def running_instance(ports, data_root):
+    """ئەگەر بەرنامەکە (بە هەمان فۆڵدەری داتا) پێشتر کراوەتەوە، ناونیشانەکەی دەگەڕێنێتەوە.
+    بۆ ئەوەی دوو سێرڤەر و دوو باکئەپی خۆکار لەسەر هەمان بنکەی داتا کار نەکەن."""
+    import hashlib
+    import json
+    import urllib.request
+    want = hashlib.sha256(os.path.abspath(data_root).encode("utf-8")).hexdigest()[:12]
+    for port in dict.fromkeys(p for p in ports if p):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1.5) as r:
+                d = json.loads(r.read().decode("utf-8"))
+            if d.get("app") == "ConstructionLab" and d.get("data_id") == want:
+                return f"http://127.0.0.1:{port}/"
+        except Exception:  # noqa: BLE001
+            continue
+    return None
+
+
+def _saved_lan_port(db_path):
+    try:
+        import json
+        import sqlite3
+        con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2)
+        try:
+            r = con.execute("SELECT value FROM settings WHERE key='lan_port'").fetchone()
+            return int(json.loads(r[0])) if r else None
+        finally:
+            con.close()
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def lan_ip():
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -54,6 +86,22 @@ def main():
 
     if args.data:
         os.environ["LAB_DATA_DIR"] = args.data
+
+    from server.config import data_dir
+    root = data_dir()
+    existing = running_instance([args.port, 8765, _saved_lan_port(os.path.join(root, "lab.db"))], root)
+    if existing:
+        print(f"Construction Lab is already running: {existing}")
+        if args.server:
+            return
+        try:
+            import webview  # pywebview
+            webview.create_window("Construction Lab — تاقیگەی مەوادی بیناسازی", existing, width=1400, height=900,
+                                  min_size=(1000, 650), text_select=True)
+            webview.start(private_mode=False)
+        except Exception:  # noqa: BLE001
+            webbrowser.open(existing)
+        return
 
     from server import create_app
     from server import backup as bk

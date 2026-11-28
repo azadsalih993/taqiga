@@ -122,11 +122,14 @@
       const dot = document.getElementById("backup-dot"), st = document.getElementById("backup-status");
       if (!dot) return;
       const age = b.last ? (Date.now() - new Date(b.last.replace(" ", "T")).getTime()) / 3600000 : Infinity;
-      const bad = b.scheduler_error || age > (b.interval_hours || 24) * 2 || b.mirror_failed || !b.offsite || (b.db_health && !b.db_health.ok);
-      dot.className = "dot " + (bad ? (b.last && !(b.db_health && !b.db_health.ok) ? "warn" : "bad") : "ok");
+      const critical = (b.db_health && !b.db_health.ok) || b.integrity_alert || (b.damaged || []).length;
+      const bad = critical || b.scheduler_error || age > (b.interval_hours || 24) * 2 || b.mirror_failed || !b.offsite || b.clock_problem || b.location_risk;
+      dot.className = "dot " + (bad ? (b.last && !critical ? "warn" : "bad") : "ok");
       st.textContent = b.last ? t("backup.last") + ": " + App.fmtDateTime(b.last) : t("backup.never");
       st.title = [b.scheduler_error, b.mirror_failed ? t("safety.mirror_failed") : "", !b.offsite ? t("safety.no_offsite") : "",
-        b.db_health && !b.db_health.ok ? t("safety.db_bad") : ""].filter(Boolean).join("\n");
+        b.db_health && !b.db_health.ok ? t("safety.db_bad") : "", b.integrity_alert ? t("safety.files_changed") : "",
+        (b.damaged || []).length ? t("safety.backup_damaged", { n: b.damaged.length }) : "", b.clock_problem ? t("safety.clock") : "",
+        b.location_risk ? t("safety.loc_" + b.location_risk) : ""].filter(Boolean).join("\n");
     } catch (e) { /* ignore */ }
   }
   App.updateBackupStatus = updateBackupStatus;
@@ -143,6 +146,10 @@
     let last = null;
     try { last = localStorage.getItem(key); } catch (e) {}
     if (last === App.today()) return;
+    // لە کاتی نووسینی ڕاپۆرت یان کاتێک پەنجەرەیەکی تر کراوەیە، بیرخستنەوە دوادەخرێت بۆ گواستنەوەی داهاتوو
+    const { path } = App.parseHash();
+    if (document.querySelector(".overlay") || path.startsWith("/new") || /\/edit$/.test(path)) { App.pendingReminder = true; return; }
+    App.pendingReminder = false;
     try { localStorage.setItem(key, App.today()); } catch (e) {}
     const line = (c, txt, cls) => h("div.row.between", { style: { padding: "8px 0", borderBottom: "1px dashed var(--border)" } },
       h("div", h("a", { href: "#/pours/" + c.id, onclick: () => md.close() }, h("b.ltr", c.case_no)), " · ", [c.element, c.location, c.project_name].filter(Boolean).join(" · ")),

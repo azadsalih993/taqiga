@@ -21,16 +21,23 @@ bp = Blueprint("extras", __name__, url_prefix="/api")
 
 
 # ================================================================== QR / ڕەسەنایەتی
-def _signature(r):
-    """واژۆی دیجیتاڵی ڕاپۆرت — ئەگەر هەر بەهایەک بگۆڕدرێت، واژۆکە ناگونجێت."""
+def _signature(r, version=2):
+    """واژۆی دیجیتاڵی ڕاپۆرت — ئەگەر هەر بەهایەک بگۆڕدرێت، واژۆکە ناگونجێت.
+    V1 (کۆن): ژمارە، بەروار، ئەنجام، دۆخ، داتای فەحس.
+    V2: هەروەها جۆری فەحس، پڕۆژە، تاوەر، بڕگەی کۆنکرێتی و ناوی تاقیگە — بۆ ئەوەی کەس نەتوانێت
+        ئەنجامێکی سەرکەوتوو بە بڕگە یان پڕۆژەیەکی ترەوە ببەستێتەوە."""
     data = json.dumps(json.loads(r["data"] or "{}"), sort_keys=True, ensure_ascii=False)
-    msg = f"{r['report_no']}|{r['test_date'] or ''}|{r['result']}|{r['status']}|{data}".encode("utf-8")
+    parts = [r["report_no"], r["test_date"] or "", r["result"], r["status"]]
+    if version >= 2:
+        parts += [str(r["test_type_id"]), str(r["project_id"] or ""), str(r.get("part_id") or ""),
+                  (r.get("element") or "").strip(), (r.get("lab_name") or "").strip()]
+    msg = "|".join(parts + [data]).encode("utf-8")
     key = current_app.config["SECRET_KEY"].encode()
     return hmac.new(key, msg, hashlib.sha256).hexdigest()[:12].upper()
 
 
 def verification_code(r):
-    return f"LABV1|{r['report_no']}|{r['test_date'] or ''}|{r['result']}|{_signature(r)}"
+    return f"LABV2|{r['report_no']}|{r['test_date'] or ''}|{r['result']}|{_signature(r, 2)}"
 
 
 @bp.get("/reports/<int:rid>/qr.svg")
@@ -70,19 +77,23 @@ def verify():
         from urllib.parse import unquote
         code = unquote(code.split("verify?c=", 1)[1])
     parts = code.split("|")
-    if len(parts) != 5 or parts[0] != "LABV1":
+    if len(parts) != 5 or parts[0] not in ("LABV1", "LABV2"):
         return jsonify(status="invalid_code")
-    _, report_no, test_date, result, sig = parts
+    ver, report_no, test_date, result, sig = parts
     r = row("""SELECT r.*, t.code type_code, t.name_ku type_name_ku, t.name_en type_name_en, t.name_ar type_name_ar,
-                      p.name project_name FROM reports r JOIN test_types t ON t.id=r.test_type_id
-               LEFT JOIN projects p ON p.id=r.project_id WHERE r.report_no=?""", (report_no,))
+                      p.name project_name, pp.name part_name FROM reports r JOIN test_types t ON t.id=r.test_type_id
+               LEFT JOIN projects p ON p.id=r.project_id LEFT JOIN project_parts pp ON pp.id=r.part_id
+               WHERE r.report_no=?""", (report_no,))
     if not r:
         return jsonify(status="not_found", report_no=report_no)
-    info = {k: r[k] for k in ("id", "report_no", "test_date", "result", "status", "project_name", "type_code",
+    # هەموو ئەو زانیاریانەی پشکنەر دەبێت لەگەڵ کاغەزەکە بەراوردی بکات
+    info = {k: r[k] for k in ("id", "report_no", "test_date", "result", "status", "project_name", "part_name", "element",
+                              "lab_name", "supervisor_company", "supervisor_engineer", "type_code",
                               "type_name_ku", "type_name_en", "type_name_ar", "updated_at", "deleted_at")}
+    info["code_version"] = ver
     if r["deleted_at"]:
         return jsonify(status="deleted", report=info)
-    if hmac.compare_digest(_signature(r), sig.upper()):
+    if hmac.compare_digest(_signature(r, 1 if ver == "LABV1" else 2), sig.upper()):
         return jsonify(status="authentic", report=info)
     return jsonify(status="modified", report=info, printed={"test_date": test_date, "result": result})
 

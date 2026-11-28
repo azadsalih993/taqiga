@@ -10,6 +10,10 @@
   * کۆپیکردنی خۆکار بۆ شوێنی دووەم (فلاش، هاردی دەرەکی، OneDrive/Google Drive)
   * پاراستنی ژمارەیەکی دیاریکراو (Retention)
   * پێش هەر گەڕاندنەوەیەک (Restore) باکئەپێکی پاراستن دروست دەکرێت
+  * هاش لە کاتی نووسیندا (هیچ جیاوازییەک لە نێوان فایل و manifest دا نابێت)
+  * بەراوردی SHA-256 ی هاوپێچەکان لەگەڵ ئەوەی لە کاتی بارکردن تۆمارکراوە ← دۆزینەوەی
+    تێکچوونی فایل (bit-rot، ڤایرۆسی ransomware). ئەگەر کێشە هەبوو باکئەپە کۆنەکان ناسڕدرێنەوە.
+  * پشکنینی خولی باکئەپە هەڵگیراوەکان (backup rot)
 """
 import hashlib
 import json
@@ -20,13 +24,15 @@ import tempfile
 import threading
 import time
 import zipfile
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .config import APP_VERSION
 from . import db as dbm
 
 _lock = threading.Lock()
 MANIFEST = "manifest.json"
+# لە کاتی گەڕاندنەوەدا هیچ نووسینێک قبوڵ ناکرێت (بۆ ئەوەی هیچ داتایەک لە نێوان دوو بارەکەدا ون نەبێت)
+RESTORING = threading.Event()
 
 
 def sha256_file(path):
@@ -113,6 +119,94 @@ def check_space(paths):
             raise RuntimeError(f"low_disk_space: {folder} needs ~{need // (1024 * 1024)} MB, free {free // (1024 * 1024)} MB")
 
 
+def _add_hashed(z, full, rel, compress):
+    """فایل دەخاتە ناو ZIP و لە هەمان کاتدا SHA-256 حیساب دەکات ← هاشی manifest
+    هەمیشە هی ئەو بایتانەیە کە بە ڕاستی نووسراون (تەنانەت ئەگەر فایلەکە لە کاتی باکئەپدا بگۆڕێت)."""
+    h = hashlib.sha256()
+    zi = zipfile.ZipInfo.from_file(full, rel)
+    zi.compress_type = compress
+    with open(full, "rb") as src, z.open(zi, "w", force_zip64=True) as dst:
+        for chunk in iter(lambda: src.read(1 << 20), b""):
+            h.update(chunk)
+            dst.write(chunk)
+    return h.hexdigest()
+
+
+def _attachment_anomalies(snap_db, files):
+    """بەراوردی هاشی هاوپێچەکان لەگەڵ ئەوەی لە بنکەی داتادا لە کاتی بارکردن تۆمارکراوە.
+    هاوپێچەکان هەرگیز دەستکاری ناکرێن، کەواتە هەر جیاوازییەک = تێکچوون یان دەستکاری (ransomware)."""
+    con = sqlite3.connect(snap_db)
+    recs = []
+    try:
+        for tbl in ("attachments", "case_files"):
+            try:
+                recs += con.execute(f"SELECT stored_path, sha256 FROM {tbl}").fetchall()
+            except sqlite3.Error:
+                pass
+    finally:
+        con.close()
+    modified, missing = [], []
+    for stored, digest in recs:
+        rel = "attachments/" + (stored or "").replace("\\", "/")
+        if rel not in files:
+            missing.append(stored)
+        elif digest and files[rel] != digest:
+            modified.append(stored)
+    return modified, missing
+
+
+def _alert_file(paths):
+    return os.path.join(paths.logs, "integrity_alert.json")
+
+
+def _accepted_file(paths):
+    return os.path.join(paths.logs, "integrity_accepted.json")
+
+
+def accepted_anomalies(paths):
+    """ئەو فایلانەی بەکارهێنەر بە ئاگاداری قبوڵی کردووە کە گۆڕاون/ونبوون (بۆ ئەوەی
+    پاراستنی باکئەپە کۆنەکان بۆ هەمیشە دیسک پڕ نەکات). کێشەی نوێ هەر ئاگادار دەکاتەوە."""
+    try:
+        with open(_accepted_file(paths), encoding="utf-8") as f:
+            d = json.load(f)
+        return set(d.get("files", []))
+    except (OSError, ValueError):
+        return set()
+
+
+def accept_alert(paths, username=None):
+    alert = integrity_alert(paths)
+    if not alert:
+        return 0
+    files = accepted_anomalies(paths) | set(alert.get("modified", [])) | set(alert.get("missing", []))
+    with open(_accepted_file(paths), "w", encoding="utf-8") as f:
+        json.dump({"files": sorted(files), "by": username, "at": dbm.now()}, f, ensure_ascii=False)
+    os.remove(_alert_file(paths))
+    return len(files)
+
+
+def integrity_alert(paths):
+    try:
+        with open(_alert_file(paths), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _set_alert(paths, name, warnings):
+    try:
+        if warnings:
+            with open(_alert_file(paths), "w", encoding="utf-8") as f:
+                json.dump({"at": dbm.now(), "backup": name, **warnings}, f, ensure_ascii=False)
+            with open(os.path.join(paths.logs, "backup_errors.log"), "a", encoding="utf-8") as f:
+                f.write(f"{dbm.now()} ATTACHMENT INTEGRITY: modified={len(warnings.get('modified', []))} "
+                        f"missing={len(warnings.get('missing', []))} (old backups are protected from deletion)\n")
+        elif os.path.exists(_alert_file(paths)):
+            os.remove(_alert_file(paths))
+    except OSError:
+        pass
+
+
 def create_backup(paths, kind="manual", note="", username=None):
     """باکئەپ دروست دەکات و زانیارییەکانی دەگەڕێنێتەوە."""
     check_space(paths)
@@ -133,40 +227,50 @@ def create_backup(paths, kind="manual", note="", username=None):
             if not ok:
                 raise RuntimeError(f"Database integrity check failed: {msg}")
 
-            files = {"lab.db": sha256_file(snap)}
-            extra = []
+            sources = []
             # کلیلی نهێنی (بۆ ئەوەی کۆدی QR ی ڕاپۆرتەکان دوای گەڕاندنەوە لە کۆمپیوتەری نوێ هەر دروست بن)
             key_file = os.path.join(paths.root, ".secret_key")
             if os.path.exists(key_file):
-                files["secret_key"] = sha256_file(key_file)
-                extra.append((key_file, "secret_key"))
+                sources.append((key_file, "secret_key"))
             for folder in ("attachments", "branding"):
                 base = getattr(paths, folder)
                 for root, _dirs, fnames in os.walk(base):
-                    for fn in fnames:
+                    for fn in sorted(fnames):
                         full = os.path.join(root, fn)
-                        rel = folder + "/" + os.path.relpath(full, base).replace(os.sep, "/")
-                        files[rel] = sha256_file(full)
-                        extra.append((full, rel))
+                        sources.append((full, folder + "/" + os.path.relpath(full, base).replace(os.sep, "/")))
 
-            manifest = {
-                "app": "ConstructionLab",
-                "app_version": APP_VERSION,
-                "schema_version": schema,
-                "created_at": dbm.now(),
-                "kind": kind,
-                "note": note or "",
-                "created_by": username,
-                "counts": counts,
-                "files": files,
-            }
             tmp_zip = os.path.join(work, name)
+            files = {}
             with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-                z.writestr(MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=2))
-                z.write(snap, "lab.db")
-                for full, rel in extra:
+                files["lab.db"] = _add_hashed(z, snap, "lab.db", zipfile.ZIP_DEFLATED)
+                for full, rel in sources:
+                    if not os.path.isfile(full):  # لە کاتی باکئەپدا سڕاوەتەوە
+                        continue
                     stored = os.path.splitext(rel)[1].lower() in _STORED_EXT
-                    z.write(full, rel, compress_type=zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED)
+                    files[rel] = _add_hashed(z, full, rel, zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED)
+                modified, missing = _attachment_anomalies(snap, files)
+                accepted = accepted_anomalies(paths)
+                modified = [x for x in modified if x not in accepted]
+                missing = [x for x in missing if x not in accepted]
+                warnings = {}
+                if modified:
+                    warnings["modified"] = modified[:500]
+                if missing:
+                    warnings["missing"] = missing[:500]
+                manifest = {
+                    "app": "ConstructionLab",
+                    "app_version": APP_VERSION,
+                    "schema_version": schema,
+                    "created_at": dbm.now(),
+                    "kind": kind,
+                    "note": note or "",
+                    "created_by": username,
+                    "counts": counts,
+                    "warnings": warnings,
+                    "files": files,
+                }
+                # manifest کۆتایی دەنووسرێت (دوای ئەوەی هەموو هاشەکان زانراون)
+                z.writestr(MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=2))
             # پشکنینی فایلی دروستکراو پێش جێگیرکردن
             v = verify_backup(tmp_zip, paths)
             if not v["ok"]:
@@ -175,13 +279,18 @@ def create_backup(paths, kind="manual", note="", username=None):
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
+        record_verify(paths, name, {"ok": True, "errors": []})
+        _set_alert(paths, name, warnings)
         info = describe(final_path)
-        info["mirrored"] = _mirror(paths, final_path)
-        _retention(paths)
+        info["warnings"] = warnings
+        # ئەگەر فایلی تێکچوو یان ونبوو هەبێت: باکئەپە کۆنەکان (کە وەشانی دروستیان تێدایە) ناسڕدرێنەوە
+        info["mirrored"] = _mirror(paths, final_path, prune=not warnings)
+        if not warnings:
+            _retention(paths)
         return info
 
 
-def _mirror(paths, zip_path):
+def _mirror(paths, zip_path, prune=True):
     """کۆپی بۆ شوێنە دەرەکییەکان."""
     st = _settings(paths)
     targets = st.get("backup_mirror_dirs") or []
@@ -196,7 +305,8 @@ def _mirror(paths, zip_path):
             if sha256_file(dest) != sha256_file(zip_path):
                 raise IOError("checksum mismatch after copy")
             results.append({"dir": t, "ok": True})
-            _prune_dir(t, st)
+            if prune:
+                _prune_dir(t, st)
         except Exception as e:  # noqa: BLE001 — هەڵەی شوێنی دەرەکی نابێت باکئەپی سەرەکی بوەستێنێت
             results.append({"dir": t, "ok": False, "error": str(e)})
     _save_mirror_status(paths, os.path.basename(zip_path), results)
@@ -305,10 +415,17 @@ def _prune_dir(folder, st):
 
 def _retention(paths):
     _prune_dir(paths.backups, _settings(paths))
+    _purge_hold(paths.backups)
+
+
+_describe_cache = {}
 
 
 def describe(zip_path):
     st = os.stat(zip_path)
+    ck = (zip_path, st.st_size, st.st_mtime)
+    if ck in _describe_cache:
+        return dict(_describe_cache[ck])
     info = {
         "filename": os.path.basename(zip_path),
         "size": st.st_size,
@@ -326,19 +443,124 @@ def describe(zip_path):
             schema_version=m.get("schema_version"),
             app_version=m.get("app_version"),
             files_count=len(m.get("files", {})),
+            warnings={k: len(v) for k, v in (m.get("warnings") or {}).items()},
         )
     except Exception:  # noqa: BLE001
         info.update(kind="unknown", invalid=True)
+    if len(_describe_cache) > 2000:
+        _describe_cache.clear()
+    _describe_cache[ck] = dict(info)
     return info
 
 
 def list_backups(paths):
     out = []
+    vs = verify_status(paths).get("files", {})
     for f in os.listdir(paths.backups):
-        if f.endswith(".zip"):
-            out.append(describe(os.path.join(paths.backups, f)))
+        full = os.path.join(paths.backups, f)
+        if f.endswith(".zip") and os.path.isfile(full):
+            b = describe(full)
+            b["verified"] = vs.get(f)
+            out.append(b)
     out.sort(key=lambda b: b.get("created_at") or b["modified"], reverse=True)
     return out
+
+
+# ------------------------------------------------------------------ پشکنینی خولی باکئەپەکان
+def _verify_file(paths):
+    return os.path.join(paths.logs, "verify_status.json")
+
+
+def verify_status(paths):
+    try:
+        with open(_verify_file(paths), encoding="utf-8") as f:
+            d = json.load(f)
+            return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def record_verify(paths, name, result):
+    d = verify_status(paths)
+    files = d.setdefault("files", {})
+    files[name] = {"at": dbm.now(), "ok": bool(result.get("ok")), "errors": (result.get("errors") or [])[:5]}
+    # فایلە نەماوەکان لادەبرێن
+    try:
+        existing = set(os.listdir(paths.backups))
+        for k in list(files):
+            if k not in existing:
+                files.pop(k, None)
+    except OSError:
+        pass
+    try:
+        tmp = _verify_file(paths) + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(tmp, _verify_file(paths))
+    except OSError:
+        pass
+    if not result.get("ok"):
+        try:
+            with open(os.path.join(paths.logs, "backup_errors.log"), "a", encoding="utf-8") as f:
+                f.write(f"{dbm.now()} BACKUP DAMAGED: {name}: {'; '.join(result.get('errors') or [])}\n")
+        except OSError:
+            pass
+
+
+def maybe_verify_one(paths, every_hours=24):
+    """ڕۆژانە یەک باکئەپ (ئەوەی لە هەموو کەمتر پشکنراوە) دووبارە دەپشکنرێت —
+    بۆ ئەوەی ئەگەر دیسک فایلێکی باکئەپی تێکدا، پێش ئەوەی پێویستمان پێی بێت بزانین."""
+    d = verify_status(paths)
+    last = d.get("last_run")
+    if last:
+        try:
+            age = (datetime.now() - datetime.fromisoformat(last)).total_seconds() / 3600
+            if 0 <= age < every_hours:
+                return None
+        except ValueError:
+            pass
+    items = list_backups(paths)
+    if not items:
+        return None
+    pick = sorted(items, key=lambda b: (b.get("verified") or {}).get("at") or "")[0]
+    res = verify_backup(os.path.join(paths.backups, pick["filename"]), paths)
+    record_verify(paths, pick["filename"], res)
+    d = verify_status(paths)
+    d["last_run"] = dbm.now()
+    try:
+        with open(_verify_file(paths), "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+    except OSError:
+        pass
+    return {"file": pick["filename"], **res}
+
+
+# ------------------------------------------------------------------ سڕینەوەی باکئەپ (بە ماوەی ڕاگرتن)
+HOLD_DIR = "_deleted"
+HOLD_DAYS = 7
+
+
+def soft_delete(paths, name):
+    """باکئەپی سڕاو ڕاستەوخۆ نافەوتێت: ٧ ڕۆژ لە فۆڵدەری _deleted دەمێنێتەوە."""
+    hold = os.path.join(paths.backups, HOLD_DIR)
+    os.makedirs(hold, exist_ok=True)
+    dest = os.path.join(hold, name)
+    os.replace(os.path.join(paths.backups, name), dest)
+    os.utime(dest, None)  # ماوەی ڕاگرتن لە کاتی سڕینەوە دەست پێدەکات
+
+
+def _purge_hold(folder):
+    hold = os.path.join(folder, HOLD_DIR)
+    if not os.path.isdir(hold):
+        return
+    cutoff = time.time() - HOLD_DAYS * 86400
+    for f in os.listdir(hold):
+        p = os.path.join(hold, f)
+        try:
+            if os.path.getmtime(p) < cutoff:
+                os.remove(p)
+        except OSError:
+            pass
 
 
 def verify_backup(zip_path, paths):
@@ -394,14 +616,28 @@ def restore_backup(paths, zip_path, current_schema, username=None):
     if (v.get("manifest") or {}).get("schema_version", 0) > current_schema:
         raise RuntimeError("This backup was created by a newer version of the program.")
 
-    safety = create_backup(paths, kind="pre_restore", note="Automatic backup before restore", username=username)
+    # لە ئێستاوە هیچ نووسینێک وەرناگیرێت ← باکئەپی پاراستن دوایین دۆخی ڕاستەقینە دەگرێت
+    RESTORING.set()
+    try:
+        safety = create_backup(paths, kind="pre_restore", note="Automatic backup before restore", username=username)
+        _restore_files(paths, zip_path)
+    finally:
+        RESTORING.clear()
+    dbm.migrate(paths.db)
+    return {"restored": os.path.basename(zip_path), "safety_backup": safety["filename"]}
 
+
+def _restore_files(paths, zip_path):
     with _lock:
         work = tempfile.mkdtemp(dir=paths.tmp)
         swapped = []  # (live, old) بۆ گەڕاندنەوە ئەگەر شتێک تێکچوو
         try:
             with zipfile.ZipFile(zip_path) as z:
-                z.extractall(work)
+                # تەنها ئەو فایلانەی لە manifest دا ناونووسکراون (هیچ فایلێکی زیادە/نەناسراو نایەتە ناوەوە)
+                listed = set(json.loads(z.read(MANIFEST).decode("utf-8")).get("files", {}))
+                for zi in z.infolist():
+                    if zi.filename in listed and not zi.is_dir():
+                        z.extract(zi, work)
             # 1) فۆڵدەرەکان پێش بنکەی داتا — گۆڕینەوەی سەلامەت کە دەتوانرێت بگەڕێندرێتەوە
             for folder in ("attachments", "branding"):
                 live = getattr(paths, folder)
@@ -442,19 +678,31 @@ def restore_backup(paths, zip_path, current_schema, username=None):
                 shutil.copy2(key, os.path.join(paths.root, ".secret_key"))
         finally:
             shutil.rmtree(work, ignore_errors=True)
-    dbm.migrate(paths.db)
-    return {"restored": os.path.basename(zip_path), "safety_backup": safety["filename"]}
+
+
+def _future_limit():
+    return (datetime.now() + timedelta(hours=1)).replace(microsecond=0).isoformat(sep=" ")
 
 
 def last_backup_time(paths, kinds=None):
-    best = None
+    """کاتی دوایین باکئەپ. باکئەپی «داهاتوو» (کاتژمێری هەڵە) حیساب ناکرێت، ئەگەرنا
+    باکئەپی خۆکار تا ئەو بەروارە ڕادەوەستا."""
+    best, limit = None, _future_limit()
     for b in list_backups(paths):
         if kinds and b.get("kind") not in kinds:
             continue
         t = b.get("created_at") or b["modified"]
+        if t > limit:
+            continue
         if best is None or t > best:
             best = t
     return best
+
+
+def clock_problem(paths):
+    """ئایا باکئەپێک هەیە کە بەرواری لە داهاتوودایە؟ ← کاتژمێری کۆمپیوتەر هەڵەیە."""
+    limit = _future_limit()
+    return any((b.get("created_at") or b["modified"]) > limit for b in list_backups(paths))
 
 
 def changed_since(paths, ts):
@@ -483,7 +731,7 @@ def maybe_auto_backup(paths, kind="auto"):
     st = _settings(paths)
     if not st.get("backup_auto_enabled", True):
         return None
-    hours = float(st.get("backup_interval_hours", 24) or 24)
+    hours = max(1.0, float(st.get("backup_interval_hours", 24) or 24))
     last = last_backup_time(paths)
     if last:
         age = (datetime.now() - datetime.fromisoformat(last)).total_seconds() / 3600
@@ -505,6 +753,7 @@ class Scheduler(threading.Thread):
         while not self.stop_event.wait(self.interval):
             try:
                 maybe_auto_backup(self.paths)
+                maybe_verify_one(self.paths)
                 self.last_error = None
             except Exception as e:  # noqa: BLE001
                 self.last_error = str(e)

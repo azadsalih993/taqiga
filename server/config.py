@@ -11,7 +11,7 @@ import sys
 import secrets
 
 APP_NAME = "ConstructionLab"
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.6.0"
 
 
 def app_base_dir():
@@ -98,6 +98,36 @@ class Paths:
                 f.write(secrets.token_hex(32))
         with open(p) as f:
             return f.read().strip()
+
+
+CLOUD_SYNC_MARKERS = ("onedrive", "dropbox", "google drive", "googledrive", "my drive", "icloud", "nextcloud",
+                      "owncloud", "box sync", "yandex.disk", "pcloud")
+
+
+def data_location_risk(path):
+    """
+    ئایا فۆڵدەری داتا لە شوێنێکی مەترسیدارە بۆ SQLite؟
+      * "cloud"   ← ناو فۆڵدەری OneDrive/Dropbox/Google Drive: بەرنامەی هاوکاتکردن لە کاتی نووسیندا
+                    فایلەکە کۆپی دەکات ← مەترسی تێکچوونی بنکەی داتا
+      * "network" ← دیسکی تۆڕ (//server/share): SQLite لە تۆڕدا (WAL) پشتگیری نەکراوە
+    باکئەپ (فایلی ZIP) لەو شوێنانە کێشە نییە — تەنها داتای زیندوو.
+    """
+    p = os.path.abspath(path)
+    low = p.replace("\\", "/").lower()
+    if low.startswith("//"):
+        return "network"
+    if os.name == "nt":
+        try:
+            import ctypes
+            drive = os.path.splitdrive(p)[0] + "\\"
+            if ctypes.windll.kernel32.GetDriveTypeW(drive) == 4:  # DRIVE_REMOTE
+                return "network"
+        except Exception:  # noqa: BLE001
+            pass
+    parts = [x for x in low.split("/") if x]
+    if any(m in part for part in parts for m in CLOUD_SYNC_MARKERS):
+        return "cloud"
+    return None
 
 
 WEB_DIR = os.path.join(resource_dir(), "web")

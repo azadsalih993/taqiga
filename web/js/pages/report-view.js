@@ -117,6 +117,7 @@
       h("div.grid", { style: { gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1fr)" } },
         h("div.stack", { style: { gap: "16px" } },
           h("div.card", h("div.card-head", h("h3", icon("info", "sm"), t("form.basic_info"))), h("div.card-body", basics)),
+          r.data && r.data.steel_grade && !/grade\s*60/i.test(r.data.steel_grade) ? h("div.alert.warn", icon("alert-triangle"), t("form.grade_warn", { g: r.data.steel_grade })) : null,
           dataCard,
           h("div.card", h("div.card-head", h("h3", icon("paperclip", "sm"), t("files.attachments"), h("span.badge.outline", atts.length))),
             h("div.card-body", atts.length ? filesBox : h("div.faint.small.mb", t("files.none")), upload)),

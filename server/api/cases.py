@@ -70,23 +70,37 @@ def evaluate(c, reports, crit):
     due = pour + timedelta(days=int(crit.get("POUR_CUBE_DUE_DAYS") or 28))
     remind = pour + timedelta(days=int(crit.get("POUR_REMIND_DAYS") or 30))
     today = date.today()
-    last_cube = cubes[-1] if cubes else None
-    last_core = cores[-1] if cores else None
+
+    # بڕیار لەسەر «هەموو» ڕاپۆرتەکانە نەک تەنها دوایینیان:
+    #   هەر موکەعەبێک دەرنەچوو ← داوای کۆر ؛ هەر کۆرێک دەرنەچوو ← داوای ڕای دیزاینەر
+    #   (ڕاپۆرتێکی سەرکەوتووی دواتر شکستێکی پێشوو ناشارێتەوە)
+    def summary(rs):
+        decided = [r for r in rs if r["result"] in ("pass", "fail")]
+        pending = [r for r in rs if r["result"] not in ("pass", "fail")]
+        failed = any(r["result"] == "fail" for r in decided)
+        if failed:
+            res = "fail"
+        elif decided and not pending:
+            res = "pass"
+        elif rs:
+            res = "pending"
+        else:
+            res = None
+        return res, decided, pending, failed
+
+    cube_res, cube_dec, cube_pend, cube_failed = summary(cubes)
+    core_res, core_dec, core_pend, core_failed = summary(cores)
 
     if c["closed_at"]:
         stage = "closed"
-    elif not last_cube or last_cube["result"] not in ("pass", "fail"):
-        stage = "awaiting_cube"
-    elif last_cube["result"] == "pass":
-        stage = "ready_to_close"
-    elif not last_core or last_core["result"] not in ("pass", "fail"):
-        stage = "awaiting_core"
-    elif last_core["result"] == "pass":
-        stage = "ready_to_close"
-    elif c["designer_decision"]:
+    elif core_failed:
+        stage = "ready_to_close" if c["designer_decision"] else "awaiting_designer"
+    elif cube_failed:
+        stage = "ready_to_close" if core_res == "pass" else "awaiting_core"
+    elif cube_res == "pass":
         stage = "ready_to_close"
     else:
-        stage = "awaiting_designer"
+        stage = "awaiting_cube"
 
     alert = None
     if stage == "awaiting_cube" and early_low:
@@ -102,16 +116,20 @@ def evaluate(c, reports, crit):
         alert = "action"
     final = None
     if stage == "closed":
-        if last_cube and last_cube["result"] == "pass":
-            final = "pass"
-        elif last_core and last_core["result"] == "pass":
+        if core_failed and c["designer_decision"]:
+            final = "designer_" + c["designer_decision"]
+        elif cube_failed and core_res == "pass":
             final = "pass_by_core"
+        elif cube_res == "pass":
+            final = "pass"
         elif c["designer_decision"]:
             final = "designer_" + c["designer_decision"]
     return {
         "stage": stage, "alert": alert, "due_date": due.isoformat(), "remind_date": remind.isoformat(),
         "age_days": (today - pour).days, "days_to_due": (due - today).days, "days_overdue": max(0, (today - remind).days),
-        "cube_result": last_cube["result"] if last_cube else None, "core_result": last_core["result"] if last_core else None,
+        "cube_result": cube_res, "core_result": core_res,
+        "cube_fail_count": sum(1 for r in cube_dec if r["result"] == "fail"),
+        "core_fail_count": sum(1 for r in core_dec if r["result"] == "fail"),
         "final": final,
         "early_pct": early[-1]["early_pct"] if early else None,
         "early_low": bool(early_low),

@@ -60,7 +60,48 @@
     let errors = {};
     let saving = false;
 
-    const markDirty = () => { App.state.dirty = true; };
+    /* --- پاشەکەوتی خۆکاری ڕەشنووس (بۆ بڕانی کارەبا / داخستنی کتوپڕی بەرنامە) --- */
+    const uid = (App.state.user || {}).id;
+    const draftKey = "lab.draft." + uid + "." + (existing ? "r" + existing.id : "t" + type.id + (caseId ? "c" + caseId : ""));
+    const dropDraft = () => { try { localStorage.removeItem(draftKey); } catch (e) { /* ignore */ } };
+    const saveDraft = App.debounce(() => {
+      if (!App.state.dirty) return;
+      const copy = Object.assign({}, rep, { tag_ids: [...rep.tag_ids] });
+      ["attachments", "tags", "field_snapshot", "type_snapshot", "criteria_snapshot", "mentions", "mentioned_by", "case"].forEach((k) => delete copy[k]);
+      try { localStorage.setItem(draftKey, JSON.stringify({ at: new Date().toISOString(), base: existing ? existing.updated_at : null, rep: copy })); }
+      catch (e) { /* پڕبوونی localStorage — تەنها ڕەشنووس */ }
+    }, 700);
+    const markDirty = () => { App.state.dirty = true; saveDraft(); };
+    let restored = false;
+    let draft = null;
+    try { draft = JSON.parse(localStorage.getItem(draftKey) || "null"); } catch (e) { draft = null; }
+    if (draft && draft.rep) {
+      const choice = await new Promise((resolve) => {
+        let done = false;
+        const pick = (v) => { done = true; md.close(); resolve(v); };
+        const changed = existing && draft.base && draft.base !== existing.updated_at;
+        const md = App.modal({ title: t("draft.title"), size: "sm",
+          body: h("div.stack", h("div", t("draft.msg", { d: App.fmtDateTime(draft.at.slice(0, 19).replace("T", " ")) })),
+            changed ? h("div.alert.warn", icon("alert-triangle"), t("draft.changed_since")) : null,
+            h("div.small.muted", t("draft.files_note"))),
+          footer: [h("button.btn.danger-ghost", { onclick: () => pick("discard") }, icon("trash-2", "sm"), t("draft.discard")),
+            h("button.btn.primary", { onclick: () => pick("restore") }, icon("rotate-ccw", "sm"), t("draft.restore"))],
+          onClose: () => { if (!done) resolve(null); } });
+      });
+      if (choice === "restore") {
+        Object.assign(rep, draft.rep);
+        rep.tag_ids = new Set(draft.rep.tag_ids || []);
+        restored = true;
+      } else if (choice === "discard") dropDraft();
+    }
+    App.onDiscard = dropDraft;
+    // ڕەشنووسی کۆنتر لە ٣٠ ڕۆژ لادەبرێن
+    try {
+      const old = Date.now() - 30 * 86400000;
+      Object.keys(localStorage).filter((k) => k.startsWith("lab.draft.")).forEach((k) => {
+        try { const d = JSON.parse(localStorage.getItem(k)); if (!d || Date.parse(d.at) < old) localStorage.removeItem(k); } catch (e) { localStorage.removeItem(k); }
+      });
+    } catch (e) { /* ignore */ }
     const root = h("div");
 
     /* --- report no preview --- */
@@ -168,7 +209,16 @@
     /* --- result --- */
     const autoBadge = h("span");
     const resultGroup = h("div.btn-group");
+    // سنوورەکانی شیش بۆ Grade 60 دانراون — ئاگادارکردنەوە بۆ گرەیدی تر
+    const gradeWarn = h("div");
+    const renderGradeWarn = () => {
+      App.clear(gradeWarn);
+      const g = rep.data && rep.data.steel_grade;
+      if (g && !/grade\s*60/i.test(g) && fields.some((f) => f.key === "steel_grade"))
+        gradeWarn.appendChild(h("div.alert.warn.mb", icon("alert-triangle"), t("form.grade_warn", { g })));
+    };
     const renderResult = () => {
+      renderGradeWarn();
       const auto = Formula.autoResult(fields, rep.data);
       App.clear(autoBadge).appendChild(auto ? App.resultBadge(auto) : h("span.faint.small", t("form.no_auto")));
       App.clear(resultGroup);
@@ -288,6 +338,7 @@
           } catch (e) { App.toast(App.errMsg(e), "err"); }
         }
         App.state.dirty = false;
+        dropDraft();
         App.toast(t("form.saved", { no: saved.report_no }));
         App.updateCaseAlerts && App.updateCaseAlerts();
         App.go(rep.case_id && !existing ? "#/pours/" + rep.case_id : "#/reports/" + saved.id);
@@ -340,6 +391,7 @@
         existing && existing.criteria_snapshot && Object.keys(existing.criteria_snapshot).some((k) => existing.criteria_snapshot[k] !== App.state.critValues[k])
           ? h("div.alert.info.mb", icon("shield-check"), t("form.old_criteria")) : null,
         importCard,
+        gradeWarn,
         h("div.card", h("div.card-head", h("h3", icon("flask-conical", "sm"), t("form.test_data")), h("div.actions", h("span.small.muted", t("form.spec_hint")))), h("div.card-body", dataBox,
           legacy.length ? h("div.alert.info.mt", icon("archive"), h("div", h("b", t("form.legacy_fields")), h("div.small", legacy.map((f) => App.lbl(f) + ": " + JSON.stringify(rep.data[f.key])).join(" · ")))) : null)),
         h("div.grid.c2", { style: { marginTop: "16px" } },
@@ -353,7 +405,8 @@
     build();
     loadPreview();
     App.renderPage(existing ? t("form.edit_title", { no: existing.report_no }) : t("nav.new_test"), root);
-    App.state.dirty = false;
+    App.state.dirty = restored;
+    if (restored) App.toast(t("draft.restored"));
     const onKey = (e) => {
       if (!document.body.contains(root)) return document.removeEventListener("keydown", onKey);
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(rep.status === "final" ? "final" : "draft"); }

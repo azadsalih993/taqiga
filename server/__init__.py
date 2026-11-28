@@ -88,6 +88,9 @@ def create_app(paths=None, start_scheduler=True):
         if request.path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS"):
             if request.headers.get("X-Requested-With") != "LabApp":
                 return jsonify(error="csrf"), 400
+            # لە کاتی گەڕاندنەوەی باکئەپدا هیچ گۆڕانکارییەک وەرناگیرێت
+            if bk.RESTORING.is_set():
+                return jsonify(error="maintenance"), 503
 
     @app.after_request
     def _headers(resp):
@@ -115,9 +118,13 @@ def create_app(paths=None, start_scheduler=True):
     def _500(e):
         return jsonify(error="server_error", detail=str(getattr(e, "original_exception", e))), 500
 
+    import hashlib
+    data_id = hashlib.sha256(os.path.abspath(paths.root).encode("utf-8")).hexdigest()[:12]
+
     @app.route("/api/health")
     def health():
-        return jsonify(ok=True, version=APP_VERSION, schema=app.config["SCHEMA_VERSION"])
+        # data_id: بۆ ئەوەی کردنەوەی دووەمی بەرنامە بزانێت هەمان داتایە (بێ ئاشکراکردنی ڕێڕەو)
+        return jsonify(ok=True, app="ConstructionLab", version=APP_VERSION, schema=app.config["SCHEMA_VERSION"], data_id=data_id)
 
     if start_scheduler:
         import threading
