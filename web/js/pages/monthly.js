@@ -56,7 +56,7 @@
     }
     const print = () => {
       if (!sheet) return;
-      const pv = h("div.print-preview", h("div.pp-bar.no-print", h("button.btn.primary", { onclick: () => { document.body.classList.add("printing"); window.print(); setTimeout(() => document.body.classList.remove("printing"), 500); } }, icon("printer"), t("report.print")),
+      const pv = h("div.print-preview", h("div.pp-bar.no-print", h("button.btn.primary", { onclick: () => App.printPage() }, icon("printer"), t("report.print")),
         h("span.grow"), h("span.small", { style: { opacity: ".7" } }, t("print.pdf_hint")), h("button.btn", { onclick: () => pv.remove() }, icon("x"), t("common.close"))), sheet.cloneNode(true));
       document.body.appendChild(pv);
       window.addEventListener("hashchange", () => pv.remove(), { once: true });

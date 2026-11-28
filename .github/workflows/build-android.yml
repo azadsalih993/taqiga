@@ -1,0 +1,49 @@
+# دروستکردنی خۆکاری ئەپی Android (APK) لە GitHub
+# واژوو: ئەگەر Secrets ی ANDROID_KEYSTORE_B64 و ANDROID_KEYSTORE_PASS و ANDROID_KEY_ALIAS دانرابن ئەوە بەکاردێت؛
+# ئەگەرنا کلیلی debug (لە cache دا دەهێڵرێتەوە بۆ ئەوەی نوێکردنەوەی ئەپ بێ لابردن کار بکات).
+name: Build Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Keep the same debug signing key between builds
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+      - name: Release keystore (optional, from secrets)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "KS_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          fi
+      - name: Build APK
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+      - name: Rename
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk out/Taqiga-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Taqiga-Android-APK
+          path: out/Taqiga-Android.apk

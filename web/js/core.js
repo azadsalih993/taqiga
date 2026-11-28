@@ -141,6 +141,14 @@
       x.send(form);
     });
   };
+  /** چاپکردن — لە ئەپی Android لە ڕێگای سیستەمی چاپی مۆبایلەوە (PDF یان چاپکەر) */
+  App.isAndroidApp = () => !!(window.LabAndroid && window.LabAndroid.print);
+  App.printPage = function () {
+    document.body.classList.add("printing");
+    const done = () => document.body.classList.remove("printing");
+    if (App.isAndroidApp()) { App.afterPrint = done; window.LabAndroid.print(); }
+    else { window.print(); setTimeout(done, 500); }
+  };
   App.download = function (url) {
     const a = h("a", { href: url, download: "" });
     document.body.appendChild(a);

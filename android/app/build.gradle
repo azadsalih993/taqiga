@@ -1,0 +1,46 @@
+plugins {
+    id "com.android.application"
+}
+
+// واژووکردن: ئەگەر کلیلی تایبەت لە GitHub Secrets دانرابێت ئەوە بەکاردێت، ئەگەرنا کلیلی debug.
+def ksFile = System.getenv("KS_FILE")
+
+android {
+    namespace "com.constructionlab.app"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.constructionlab.app"
+        minSdk 26
+        targetSdk 34
+        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1") as int)
+        versionName "1.6.4"
+    }
+
+    signingConfigs {
+        release {
+            if (ksFile) {
+                storeFile file(ksFile)
+                storePassword System.getenv("KS_PASS")
+                keyAlias System.getenv("KS_ALIAS")
+                keyPassword System.getenv("KS_PASS")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ksFile ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "androidx.core:core:1.13.1"
+}

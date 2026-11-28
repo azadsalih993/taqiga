@@ -88,6 +88,7 @@
       { label: h("span", h("b", u.full_name || u.username), h("div.small.muted", App.loc(u, "role_name"))), icon: "user", onClick: () => App.go("#/settings?tab=account") },
       "-",
       { label: t("settings.change_password"), icon: "key-round", onClick: () => App.go("#/settings?tab=account") },
+      App.isAndroidApp() ? { label: t("app.change_server"), icon: "globe", onClick: () => window.LabAndroid.changeServer() } : null,
       { label: t("auth.logout"), icon: "log-out", danger: true, onClick: logout },
     ]);
 

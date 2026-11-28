@@ -1049,4 +1049,6 @@ App.I18N = {
   "failreq.toast_designer": ["کۆر دەرنەچوو — داوای بڕیاری دیزاینەر تۆمار کرا ({no})", "Core failed — designer decision requested ({no})", "اللباب راسب — طُلب قرار المصمم ({no})"],
   "event.auto_created": ["خۆکار دروست کرا لە ڕاپۆرتی دەرنەچوو", "Created automatically from a failed report", "أُنشئت تلقائياً من تقرير راسب"],
   "settings.auto_case": ["موکەعەب/کۆری دەرنەچوو خۆکار داواکاری لە «هەڵواسراوەکان» دروست بکات (کۆر / بڕیاری دیزاینەر)", "Failed cube/core automatically creates a request in Pending (core / designer decision)", "المكعب/اللباب الراسب ينشئ طلباً تلقائياً في المعلقات"],
+  "app.change_server": ["گۆڕینی کۆمپیوتەری ئۆفیس (سێرڤەر)", "Change office computer (server)", "تغيير حاسوب المكتب (الخادم)"],
+  "net.mobile": ["ئەپی مۆبایل (Android): ئەپەکە دابمەزرێنە، مۆبایل لەسەر هەمان Wi-Fi بێت، «گەڕانی خۆکار» دابگرە یان یەکێک لە ناونیشانەکانی سەرەوە بنووسە.", "Mobile app (Android): install the app, join the same Wi-Fi, tap “auto search” or type one of the addresses above.", "تطبيق الجوال (Android): ثبّت التطبيق واتصل بنفس شبكة Wi-Fi ثم اضغط «بحث تلقائي» أو اكتب أحد العناوين أعلاه."],
 };

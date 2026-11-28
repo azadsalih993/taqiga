@@ -229,7 +229,7 @@
     const close = () => { pv.remove(); document.body.classList.remove("printing"); history.length > 1 ? history.back() : App.go("#/reports/" + r.id); };
     const pv = h("div.print-preview",
       h("div.pp-bar.no-print",
-        h("button.btn.primary", { onclick: () => { document.body.classList.add("printing"); window.print(); setTimeout(() => document.body.classList.remove("printing"), 500); } }, icon("printer"), t("report.print")),
+        h("button.btn.primary", { onclick: () => App.printPage() }, icon("printer"), t("report.print")),
         h("label.check", h("input", { type: "checkbox", checked: true, onchange: (e) => { withImages = e.target.checked; build(); } }), t("print.include_photos")),
         h("label.check", h("input", { type: "checkbox", checked: true, onchange: (e) => { withSign = e.target.checked; build(); } }), t("print.include_signs")),
         h("label.check", h("input", { type: "checkbox", checked: true, onchange: (e) => { withQR = e.target.checked; build(); } }), "QR"),
