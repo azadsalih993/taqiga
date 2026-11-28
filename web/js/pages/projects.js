@@ -35,7 +35,7 @@
       title: p ? t("projects.edit") : t("projects.new"), size: "lg",
       body: h("div.form-grid",
         App.field(t("projects.name"), inp("name"), { cls: "w-half", req: true }),
-        App.field(t("projects.code"), inp("code"), { cls: "w-third", hint: t("projects.code_hint") }),
+        App.field(t("projects.code"), Object.assign(inp("code"), { className: "ltr", dir: "ltr" }), { cls: "w-third", hint: t("projects.code_hint") }),
         h("div.field.w-third", h("label.lbl", t("common.active")), App.switchEl(!!d.active, (v) => (d.active = v ? 1 : 0))),
         h("div.form-sep", icon("building-2", "sm"), t("parts.title")),
         h("div.field.w-full", partsBox, h("div.row.gap-sm.mt", h("div.grow", quick), h("button.btn", { type: "button", onclick: addQuick }, icon("plus"), t("parts.new"))), h("div.hint", t("parts.hint"))),

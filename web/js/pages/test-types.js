@@ -213,7 +213,7 @@
         const colNames = cols.map((c) => c.key).filter(Boolean);
         App.add(box, 
           h("div.row.wrap.mb", h("b.grow", t("types.columns")),
-            h("label.row.gap-sm.small", t("types.default_rows"), h("input", { type: "number", min: 0, max: 200, value: f.options.rows ?? 3, style: { width: "80px" }, oninput: (e) => { f.options.rows = Number(e.target.value); markDirty(); } })),
+            h("label.row.gap-sm.small", t("types.default_rows"), h("input", { type: "text", inputmode: "numeric", class: "num", value: f.options.rows ?? 3, style: { width: "80px" }, oninput: (e) => { f.options.rows = Math.max(0, Math.min(200, Number(e.target.value) || 0)); markDirty(); } })),
             h("label.check.small", h("input", { type: "checkbox", checked: f.options.show_avg !== false, onchange: (e) => { f.options.show_avg = e.target.checked; markDirty(); } }), t("types.show_avg")),
             h("label.row.gap-sm.small", { title: t("types.auto_rows_hint") }, t("types.auto_rows"),
               App.select([{ value: "", label: "—" }].concat((otherTableRefs || []).map((r) => ({ value: r, label: r }))), f.options.auto_rows_from || "",
@@ -227,7 +227,7 @@
                 h("td", h("input", { type: "text", class: "ltr mono", value: c.key || "", style: { minWidth: "90px" }, oninput: (e) => { c._keyTouched = true; e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""); c.key = e.target.value; markDirty(); } })),
                 h("td", App.select(COL_TYPES.map((x) => ({ value: x, label: t("ftype." + x) })), c.type || "text", { onchange: (e) => { c.type = e.target.value; markDirty(); render(); } })),
                 h("td", h("input", { type: "text", value: c.unit || "", style: { minWidth: "60px", width: "70px" }, oninput: (e) => { c.unit = e.target.value; markDirty(); } })),
-                h("td", h("input", { type: "number", value: c.decimals ?? "", style: { width: "64px", minWidth: "56px" }, oninput: (e) => { c.decimals = e.target.value === "" ? null : Number(e.target.value); markDirty(); } })),
+                h("td", h("input", { type: "text", inputmode: "numeric", class: "num", value: c.decimals ?? "", style: { width: "64px", minWidth: "56px" }, oninput: (e) => { c.decimals = e.target.value === "" ? null : Number(e.target.value); markDirty(); } })),
                 h("td", h("div.row.gap-sm", numInp(c, "spec_min", "min"), numInp(c, "spec_max", "max"))),
                 h("td", h("div.row.gap-sm",
                   h("button.btn.ghost.sm.icon-only", { type: "button", onclick: () => { if (i > 0) { [cols[i - 1], cols[i]] = [cols[i], cols[i - 1]]; markDirty(); render(); } } }, icon("chevron-up", "sm")),

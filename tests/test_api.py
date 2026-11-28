@@ -1019,3 +1019,31 @@ def test_import_parser_dates():
     assert _date("8/9/26") == "2026-09-08" and _date("28.11.2026") == "2026-11-28"
     assert _date(46000) == "2025-12-09" and _date("05/25/2026") == "2026-05-25"
     assert _date("not a date") == "not a date"
+
+
+# ------------------------------------------------------------------ ژمارەی کوردی ← ئینگلیزی
+def test_kurdish_digits_become_latin(client):
+    t = cube_type(client)
+    r = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "٢٨/١١/٢٠٢٦", "report_no": "CUBE-٢٠٢٦-٠٠٩٩",
+                                      "sample_no": "S-١٢",
+                                      "data": {"spec_strength": "٣٠", "cube_size": "١٥٠", "lab_report_no": "١٣٢٤٦-٢٦",
+                                               "cubes": [{"group": "١", "strength": s, "cube_no": "١"} for s in ("٤٠", "٤١٫٥", "٣٩")]}})
+    assert r.status_code == 200, r.json
+    it = r.json["item"]
+    assert it["report_no"] == "CUBE-2026-0099" and it["sample_no"] == "S-12" and it["test_date"] == "2026-11-28"
+    assert it["data"]["spec_strength"] == 30 and it["data"]["lab_report_no"] == "13246-26"
+    assert [c["strength"] for c in it["data"]["cubes"]] == [40, 41.5, 39] and it["result"] == "pass"
+    # گەڕان و @لینک بە ژمارەی کوردی
+    assert client.get("/api/reports", query_string={"q": "١٣٢٤٦"}).json["total"] == 1
+    assert client.get("/api/reports/by-no", query_string={"no": "CUBE-٢٠٢٦-٠٠٩٩"}).json["item"]["id"] == it["id"]
+    # کەیس و ڕێکخستنەکان
+    c = post(client, "/api/cases", {"pour_date": "٠١/١١/٢٠٢٦", "spec_strength": "٣٠", "volume": "١٢٫٥", "cube_id": "FT٢"}).json["item"]
+    assert c["spec_strength"] == 30 and c["volume"] == 12.5 and c["cube_id"] == "FT2" and c["pour_date"] == "2026-11-01"
+    assert put(client, "/api/settings", {"backup_interval_hours": "٤٨"}).json["settings"]["backup_interval_hours"] == 48
+
+
+def test_import_parser_kurdish_digits():
+    from server.extract import _coerce
+    assert _coerce({"key": "x", "type": "number"}, "٢٫٥") == 2.5
+    assert _coerce({"key": "lab_report_no", "type": "text"}, "١٣٢٤٦-٢٦") == "13246-26"
+    assert _coerce({"key": "remarks", "type": "text"}, "نهۆمی ٣") == "نهۆمی ٣"   # دەقی ئاسایی دەستی لێنادرێت

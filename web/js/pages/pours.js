@@ -35,7 +35,7 @@
         App.field(t("pours.spec"), h("div.input-group", inp("spec_strength", { inputmode: "decimal", class: "num" }), h("span.addon", "MPa")), { cls: "w-third" }),
         App.field(t("pours.volume"), h("div.input-group", inp("volume", { inputmode: "decimal", class: "num" }), h("span.addon", "m³")), { cls: "w-third" }),
         App.field(t("report.supplier"), inp("supplier"), { cls: "w-third" }),
-        App.field(t("pours.cube_id"), inp("cube_id", { placeholder: "FT2" }), { cls: "w-third" }),
+        App.field(t("pours.cube_id"), inp("cube_id", { placeholder: "FT2", class: "ltr", dir: "ltr" }), { cls: "w-third" }),
         App.field(t("report.notes"), C.mentionArea(h("textarea", { rows: 2, value: d.notes || "", placeholder: t("mention.ph"), oninput: (e) => (d.notes = e.target.value) })), { cls: "w-full" }),
         h("datalist#pour-elements", ELEMENTS.map((x) => h("option", { value: x })))),
       footer: [h("button.btn", { onclick: () => md.close() }, t("common.cancel")), h("button.btn.primary", { onclick: async () => {

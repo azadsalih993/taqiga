@@ -106,8 +106,11 @@
             : h("div.hint", t("form.auto_table_empty"))));
         } else el = C.tableEditor(f, data, recompute, refreshers);
         break;
-      default:
-        el = h("input", { type: "text", value: data[f.key] ?? "", oninput: (e) => set(e.target.value) });
+      default: {
+        // خانەی ژمارەیی وەک «ژمارەی ڕاپۆرتی تاقیگە»، «ژمارەی نووسراو»، «Cube ID» ← ژمارەی ئینگلیزی و چەپ-بۆ-ڕاست
+        const ident = C.isIdentKey(f.key);
+        el = h("input", Object.assign({ type: "text", value: data[f.key] ?? "", oninput: (e) => set(e.target.value) }, ident ? { class: "ltr", dir: "ltr" } : {}));
+      }
     }
     wrap.appendChild(el);
     if (f.help) wrap.appendChild(h("div.hint", f.help));
@@ -161,7 +164,8 @@
             cell = h("td", App.dateInput(r[c.key] ?? "", (v) => { r[c.key] = v || null; recompute(); }));
           } else {
             const isNum = c.type === "number";
-            cell = h("td", h("input", { type: "text", inputmode: isNum ? "decimal" : "text", class: isNum ? "num" : "", value: r[c.key] ?? "",
+            const isIdent = !isNum && C.isIdentKey(c.key);
+            cell = h("td", h("input", { type: "text", inputmode: isNum ? "decimal" : "text", class: isNum ? "num" : isIdent ? "ltr" : "", value: r[c.key] ?? "",
               oninput: (e) => { const v = e.target.value.trim(); r[c.key] = v === "" ? null : isNum && !isNaN(Number(v.replace(/,/g, ""))) ? Number(v.replace(/,/g, "")) : v; recompute(); },
               onkeydown: (e) => {
                 if (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -191,6 +195,9 @@
       h("div", { style: { padding: "8px" } },
         h("button.btn.sm", { type: "button", onclick: () => { rowsArr.push({}); renderRows(); recompute(); const last = tbody.lastChild && tbody.lastChild.querySelector("input"); last && last.focus(); } }, icon("plus", "sm"), t("form.add_row"))));
   };
+
+  /** ئایا ئەم کلیلە ژمارە/ناسنامەیە؟ (lab_report_no، letter_no، cube_id، sample_number، code...) */
+  C.isIdentKey = (key) => /(^|_)(no|num|number|id|code)$/i.test(key || "");
 
   /** نمایشی بەهای خانەیەک بە شێوەی خوێندنەوە (لە پەڕەی بینینی ڕاپۆرت) */
   C.displayValue = function (f, v) {

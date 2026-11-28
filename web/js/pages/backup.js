@@ -92,7 +92,8 @@
     /* settings */
     const cfg = { backup_auto_enabled: s.backup_auto_enabled, backup_interval_hours: s.backup_interval_hours, backup_keep_auto: s.backup_keep_auto, backup_keep_manual: s.backup_keep_manual,
       backup_on_startup: s.backup_on_startup, backup_on_exit: s.backup_on_exit, backup_mirror_dirs: (s.backup_mirror_dirs || []).join("\n") };
-    const num = (k, attrs) => h("input", Object.assign({ type: "number", min: 0, value: cfg[k], oninput: (e) => (cfg[k] = Number(e.target.value)) }, attrs || {}));
+    // خانەی ژمارە: ژمارەی کوردی خۆکار دەبێتە ئینگلیزی (لە core.js)
+    const num = (k, attrs) => h("input", Object.assign({ type: "text", inputmode: "numeric", class: "num", value: cfg[k], oninput: (e) => (cfg[k] = Number(App.latinNumber(e.target.value)) || 0) }, attrs || {}));
     const settingsCard = canRestore || App.can("settings.manage") ? h("div.card", h("div.card-head", h("h3", icon("settings", "sm"), t("backup.settings"))), h("div.card-body", h("div.form-grid",
       h("div.field.w-full", h("div.row.wrap", { style: { gap: "24px" } },
         App.switchEl(cfg.backup_auto_enabled, (v) => (cfg.backup_auto_enabled = v), t("backup.auto_enabled")),

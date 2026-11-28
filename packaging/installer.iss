@@ -1,7 +1,7 @@
 ; Inno Setup — فایلی دامەزراندنی ConstructionLab
 ; داتاکان لە %APPDATA%\ConstructionLab هەڵدەگیرێن و لە کاتی لابردنی بەرنامە ناسڕدرێنەوە.
 #define AppName "Construction Lab"
-#define AppVersion "1.6.1"
+#define AppVersion "1.6.2"
 #define AppExe "ConstructionLab.exe"
 
 [Setup]

@@ -1,4 +1,5 @@
 """API blueprints."""
+from ..digits import latin
 from flask import request
 
 
@@ -8,7 +9,7 @@ def body():
 
 def to_int(v, default=None):
     try:
-        return int(v)
+        return int(latin(v).strip() if isinstance(v, str) else v)
     except (TypeError, ValueError):
         return default
 
@@ -17,7 +18,7 @@ def to_float(v):
     if v in (None, ""):
         return None
     try:
-        return float(v)
+        return float(latin(v).replace(",", "").strip() if isinstance(v, str) else v)
     except (TypeError, ValueError):
         return None
 

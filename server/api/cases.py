@@ -26,6 +26,7 @@ from . import body, to_int, to_float
 from ..auth import require, current_user, audit, has_perm
 from ..config import BLOCKED_EXTENSIONS
 from ..dates import parse_date, try_parse_date
+from ..digits import latin
 from ..db import rows, row, scalar, now, transaction, next_counter, get_setting
 from .. import criteria as criteria_mod
 
@@ -233,7 +234,7 @@ def get_case(cid):
 def _values(d):
     return (to_int(d.get("project_id")), d.get("pour_date"), (d.get("element") or "").strip() or None,
             (d.get("location") or "").strip() or None, to_float(d.get("spec_strength")), to_float(d.get("volume")),
-            (d.get("supplier") or "").strip() or None, (d.get("cube_id") or "").strip() or None, d.get("notes"),
+            (d.get("supplier") or "").strip() or None, latin((d.get("cube_id") or "").strip()) or None, d.get("notes"),
             to_int(d.get("part_id")) if d.get("project_id") else None)
 
 

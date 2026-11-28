@@ -179,6 +179,22 @@
   const DIGITS = { "٠": 0, "١": 1, "٢": 2, "٣": 3, "٤": 4, "٥": 5, "٦": 6, "٧": 7, "٨": 8, "٩": 9,
     "۰": 0, "۱": 1, "۲": 2, "۳": 3, "۴": 4, "۵": 5, "۶": 6, "۷": 7, "۸": 8, "۹": 9 };
   App.latinDigits = (s) => String(s ?? "").replace(/[٠-٩۰-۹]/g, (c) => DIGITS[c]);
+  /** ژمارەی کوردی/عەرەبی ← ئینگلیزی، هەروەها «٫» ← «.» و «٬» ← «,» (یەک پیت بە یەک پیت، شوێنی نووسەر ناگۆڕێت) */
+  App.latinNumber = (s) => App.latinDigits(s).replace(/٫/g, ".").replace(/٬/g, ",");
+  /*
+   * ئەو خانانەی ژمارەکەیان دەبێت ئینگلیزی بێت (ژمارە، بەروار، ژمارەی ڕاپۆرت/نموونە، کۆد، هاوکێشە...):
+   * ئەگەر ژمارەی کوردی بنووسرێت، لە کاتی نووسیندا خۆکار دەکرێت بە ئینگلیزی.
+   * نیشانەکردن: class="num" یان class="ltr" یان inputmode="decimal|numeric" یان dir="ltr" یان data-latin.
+   */
+  const LATIN_SEL = 'input.num, input.ltr, input[inputmode="decimal"], input[inputmode="numeric"], input[dir="ltr"], input[data-latin], textarea.ltr, textarea[data-latin]';
+  const EASTERN = /[٠-٩۰-۹٫٬]/;
+  document.addEventListener("input", (e) => {
+    const el = e.target;
+    if (!el || !el.matches || !el.matches(LATIN_SEL) || !EASTERN.test(el.value)) return;
+    const a = el.selectionStart, b = el.selectionEnd;
+    el.value = App.latinNumber(el.value);
+    try { el.setSelectionRange(a, b); } catch (x) { /* هەندێک جۆری input شوێنی نووسەریان نییە */ }
+  }, true);  // capture: پێش ئەوەی خانەکە خۆی بەهاکە بخوێنێتەوە
   App.isoToDmy = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || "")); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(s || ""); };
   App.fmtDate = (s) => (s ? App.isoToDmy(s) : "—");
   App.fmtDateTime = function (s) {

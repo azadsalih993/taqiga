@@ -9,7 +9,7 @@
     const s = Object.assign({}, (await App.get("/api/settings")).settings);
     const tabs = (manage ? ["general", "reports", "appearance", "network"] : ["appearance"]).concat(["account", "about"]);
     const changed = {};
-    const bind = (k, attrs) => h("input", Object.assign({ type: "text", value: s[k] ?? "", oninput: (e) => { changed[k] = s[k] = e.target.type === "number" ? Number(e.target.value) : e.target.value; } }, attrs || {}));
+    const bind = (k, attrs) => h("input", Object.assign({ type: "text", value: s[k] ?? "", oninput: (e) => { changed[k] = s[k] = e.target.dataset.num ? Number(App.latinNumber(e.target.value)) : e.target.value; } }, attrs || {}));
     const sw = (k, label) => App.switchEl(!!s[k], (v) => (changed[k] = s[k] = v), label);
     const saveBtn = () => h("div.mt", h("button.btn.primary", { onclick: async () => {
       try {
@@ -55,7 +55,7 @@
       };
       const fmtInp = bind("report_no_format", { class: "ltr mono" });
       fmtInp.addEventListener("input", upd);
-      const digits = bind("report_seq_digits", { type: "number", min: 1, max: 8 });
+      const digits = bind("report_seq_digits", { inputmode: "numeric", class: "num", dataset: { num: "1" } });
       digits.addEventListener("input", upd);
       upd();
       content = h("div.card", h("div.card-body", h("div.form-grid",
@@ -66,8 +66,8 @@
           sw("report_seq_reset_yearly", t("settings.reset_yearly")),
           sw("auto_result", t("settings.auto_result")),
           sw("lock_final_reports", t("settings.lock_final")))),
-        App.field(t("settings.page_size"), bind("page_size", { type: "number", min: 5, max: 500 }), { cls: "w-third" }),
-        App.field(t("settings.max_upload"), h("div.input-group", bind("max_upload_mb", { type: "number", min: 1 }), h("span.addon", "MB")), { cls: "w-third" })), saveBtn()));
+        App.field(t("settings.page_size"), bind("page_size", { inputmode: "numeric", class: "num", dataset: { num: "1" } }), { cls: "w-third" }),
+        App.field(t("settings.max_upload"), h("div.input-group", bind("max_upload_mb", { inputmode: "numeric", class: "num", dataset: { num: "1" } }), h("span.addon", "MB")), { cls: "w-third" })), saveBtn()));
     } else if (tab === "appearance") {
       let theme;
       try { theme = localStorage.getItem("lab.theme") || s.theme; } catch (e) { theme = s.theme; }
@@ -94,7 +94,7 @@
           h("div.small.muted", t("net.hostname") + ": ", h("code", n.hostname)))),
         h("div.card", h("div.card-head", h("h3", icon("settings", "sm"), t("net.settings"))), h("div.card-body.stack",
           sw("lan_enabled", t("net.enable")),
-          App.field(t("net.port"), bind("lan_port", { type: "number", min: 1024, max: 65535, style: { maxWidth: "160px" } }), { hint: t("net.port_hint") }),
+          App.field(t("net.port"), bind("lan_port", { inputmode: "numeric", class: "num", dataset: { num: "1" }, style: { maxWidth: "160px" } }), { hint: t("net.port_hint") }),
           App.field(t("net.public_url"), bind("public_base_url", { class: "ltr", placeholder: urls[0] || "http://192.168.1.10:8765" }), { hint: t("net.public_url_hint") }),
           h("div.alert.warn", icon("alert-triangle"), h("div.small", t("net.restart"))),
           saveBtn())),

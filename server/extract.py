@@ -21,6 +21,7 @@ import unicodedata
 from datetime import date, datetime
 
 from .dates import parse_date
+from .digits import latin, is_ident_key
 
 # خانە بنەڕەتییەکانی ڕاپۆرت (جگە لە خانەکانی جۆری فەحس)
 BASIC_FIELDS = {
@@ -142,13 +143,15 @@ def _coerce(field, v):
     t = field["type"] if field else "text"
     if t in ("number", "formula"):
         try:
-            return float(str(v).replace(",", "").strip())
+            return float(latin(str(v)).replace(",", "").strip())
         except ValueError:
             return v
     if t == "checkbox":
         return norm(v) in ("1", "true", "yes", "y", "بەڵێ", "نعم", "x", "✓")
     if t == "date":
         return _date(v)
+    if field and is_ident_key(field.get("key")) and isinstance(v, str):
+        return latin(v.strip())
     return str(v).strip() if not isinstance(v, (int, float)) else v
 
 

@@ -22,6 +22,7 @@ from ..formula import compute_fields, auto_result
 from .. import criteria as criteria_mod
 from .. import extract
 from ..dates import parse_date, try_parse_date
+from ..digits import latin, is_ident_key
 from .. import backup as bk
 
 bp = Blueprint("reports", __name__, url_prefix="/api")
@@ -42,7 +43,7 @@ def _num(v):
     if isinstance(v, bool):
         return float(v)
     try:
-        return float(str(v).replace(",", "").strip())
+        return float(latin(str(v)).replace(",", "").strip())
     except ValueError:
         return "invalid"
 
@@ -86,7 +87,7 @@ def clean_data(fields, data, enforce_required):
                     elif c["type"] == "date":
                         rr[c["key"]] = try_parse_date(cv) or (None if cv in (None, "") else str(cv))
                     elif c["type"] != "formula":
-                        rr[c["key"]] = None if cv in (None, "") else str(cv)
+                        rr[c["key"]] = None if cv in (None, "") else (latin(str(cv)) if is_ident_key(c["key"]) else str(cv))
                 if any(val not in (None, "", False) for val in rr.values()):
                     res.append(rr)
             out[k] = res
@@ -99,7 +100,7 @@ def clean_data(fields, data, enforce_required):
             except ValueError:
                 errors[k] = "invalid_date"
         else:
-            out[k] = None if v in (None, "") else str(v)
+            out[k] = None if v in (None, "") else (latin(str(v)) if is_ident_key(k) else str(v))
         if enforce_required and f.get("required") and t != "formula":
             val = out.get(k)
             if val in (None, "", [], False) and t != "checkbox":
@@ -217,6 +218,9 @@ def save_report(d, existing=None):
     data, errors = clean_data(active_fields, data_in, enforce_required=(status == "final"))
     # بەرواری فەحس و نموونە: dd/mm/yyyy یان yyyy-mm-dd ← هەمیشە yyyy-mm-dd هەڵدەگیرێت
     d = dict(d)
+    for ik in ("report_no", "sample_no"):  # ژمارەی کوردی ← ئینگلیزی
+        if isinstance(d.get(ik), str):
+            d[ik] = latin(d[ik])
     for dk in ("test_date", "sample_date"):
         if dk in d:
             try:
@@ -356,16 +360,19 @@ def _filters(a):
         where.append("EXISTS (SELECT 1 FROM attachments x WHERE x.report_id=r.id AND x.deleted_at IS NULL)")
     q = (a.get("q") or "").strip()
     if q:
+        one = """(r.report_no LIKE ? OR r.title LIKE ? OR r.sample_no LIKE ? OR r.location LIKE ? OR r.element LIKE ?
+                  OR r.supplier LIKE ? OR r.technician LIKE ? OR r.notes LIKE ? OR r.data LIKE ? OR p.name LIKE ?
+                  OR r.supervisor_company LIKE ? OR r.design_office LIKE ? OR r.supervisor_engineer LIKE ?
+                  OR r.office_engineer LIKE ? OR r.lab_name LIKE ? OR EXISTS (SELECT 1 FROM project_parts y WHERE y.id=r.part_id AND y.name LIKE ?)
+                  OR t.name_ku LIKE ? OR t.name_en LIKE ? OR t.name_ar LIKE ? OR t.code LIKE ?
+                  OR EXISTS (SELECT 1 FROM attachments x WHERE x.report_id=r.id AND x.deleted_at IS NULL
+                             AND (x.original_name LIKE ? OR x.caption LIKE ?)))"""
         for term in q.split():
-            like = f"%{term}%"
-            where.append("""(r.report_no LIKE ? OR r.title LIKE ? OR r.sample_no LIKE ? OR r.location LIKE ? OR r.element LIKE ?
-                             OR r.supplier LIKE ? OR r.technician LIKE ? OR r.notes LIKE ? OR r.data LIKE ? OR p.name LIKE ?
-                             OR r.supervisor_company LIKE ? OR r.design_office LIKE ? OR r.supervisor_engineer LIKE ?
-                             OR r.office_engineer LIKE ? OR r.lab_name LIKE ? OR EXISTS (SELECT 1 FROM project_parts y WHERE y.id=r.part_id AND y.name LIKE ?)
-                             OR t.name_ku LIKE ? OR t.name_en LIKE ? OR t.name_ar LIKE ? OR t.code LIKE ?
-                             OR EXISTS (SELECT 1 FROM attachments x WHERE x.report_id=r.id AND x.deleted_at IS NULL
-                                        AND (x.original_name LIKE ? OR x.caption LIKE ?)))""")
-            params += [like] * 22
+            # گەڕان بە ژمارەی کوردی ژمارەی ئینگلیزیش دەدۆزێتەوە (و بە پێچەوانەوە بۆ دەقی کوردی وەک «نهۆمی ٣»)
+            variants = list(dict.fromkeys([term, latin(term)]))
+            where.append("(" + " OR ".join([one] * len(variants)) + ")")
+            for v in variants:
+                params += [f"%{v}%"] * 22
     # فلتەر بەپێی بەهای خانەیەکی دیاریکراو: field=key, fop=gt|lt|eq|contains, fval=...
     fk = a.get("field")
     if fk and re.match(r"^[a-z_][a-z0-9_]*$", fk) and a.get("fval") not in (None, ""):
@@ -664,7 +671,8 @@ def element_defaults():
 def report_by_no():
     """دۆزینەوەی ڕاپۆرت بە ژمارە (بۆ لینکی @ لە تێبینییەکان)."""
     no = (request.args.get("no") or "").strip().lstrip("@")
-    r = row("SELECT id, report_no, deleted_at FROM reports WHERE report_no=? COLLATE NOCASE", (no,))
+    r = row("SELECT id, report_no, deleted_at FROM reports WHERE report_no=? COLLATE NOCASE", (no,)) or \
+        row("SELECT id, report_no, deleted_at FROM reports WHERE report_no=? COLLATE NOCASE", (latin(no),))
     if not r:
         return jsonify(error="not_found"), 404
     return jsonify(item=r)

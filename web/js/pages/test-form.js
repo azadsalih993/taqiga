@@ -180,7 +180,7 @@
       h("div.field.w-third" + (errors.test_date ? ".invalid" : ""), h("label.lbl", t("report.test_date"), h("span.req", "*")), dateInp, errors.test_date ? h("div.err", t("valid." + errors.test_date)) : null),
       App.field(t("report.sample_date"), App.dateInput(rep.sample_date || "", (v) => { rep.sample_date = v; markDirty(); }), { cls: "w-third" }),
       App.field(t("report.title"), bind("title", { placeholder: t("form.title_ph"), list: null }), { cls: "w-half" }),
-      App.field(t("report.sample_no"), bind("sample_no", { list: null }), { cls: "w-half" }),
+      App.field(t("report.sample_no"), bind("sample_no", { list: null, class: "ltr", dir: "ltr" }), { cls: "w-half" }),
       App.field(t("report.location"), bind("location"), { cls: "w-third" }),
       App.field(t("report.supplier"), bind("supplier"), { cls: "w-third" }),
       App.field(t("report.technician"), bind("technician"), { cls: "w-third" }),

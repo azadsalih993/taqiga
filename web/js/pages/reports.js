@@ -42,7 +42,7 @@
       const flds = (ty && ty.fields || []).filter((x) => x.type !== "table");
       const fs = App.select([{ value: "", label: "—" }].concat(flds.map((x) => ({ value: x.key, label: App.lbl(x) }))), f.field, { onchange: (e) => { f.field = e.target.value; load(); } });
       const op = App.select([["eq", "="], ["gt", ">"], ["gte", "≥"], ["lt", "<"], ["lte", "≤"], ["contains", t("reports.contains")]].map(([v, l]) => ({ value: v, label: l })), f.fop || "eq", { onchange: (e) => { f.fop = e.target.value; load(); }, style: { maxWidth: "110px" } });
-      const val = h("input", { type: "text", value: f.fval || "", oninput: App.debounce((e) => { f.fval = e.target.value; load(); }, 400) });
+      const val = h("input", { type: "text", "data-latin": "1", value: f.fval || "", oninput: App.debounce((e) => { f.fval = e.target.value; load(); }, 400) });
       fieldFilter.appendChild(h("div", h("label.lbl", t("reports.field_filter")), h("div.row.gap-sm", fs, op, val)));
     };
     const partsFilter = h("div.span-2");
