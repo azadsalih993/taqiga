@@ -11,7 +11,7 @@ import sys
 import secrets
 
 APP_NAME = "ConstructionLab"
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.6.4"
 
 
 def app_base_dir():

@@ -11,7 +11,7 @@ Construction Materials Lab Management System — v1.0.0
 ## دروستکردنی exe (Windows)
 **ڕێگای ١ — لەسەر کۆمپیوتەری خۆت:** دوو کرتە لەسەر `build_exe.bat`
 - ئەنجام: `dist\ConstructionLab\ConstructionLab.exe` (فۆڵدەری portable)
-- ئەگەر [Inno Setup 6](https://jrsoftware.org/isinfo.php) دامەزرابێت: `dist\ConstructionLab-Setup-1.6.3.exe` (دامەزرێنەر لەگەڵ ئایکۆن لەسەر Desktop)
+- ئەگەر [Inno Setup 6](https://jrsoftware.org/isinfo.php) دامەزرابێت: `dist\ConstructionLab-Setup-1.6.4.exe` (دامەزرێنەر لەگەڵ ئایکۆن لەسەر Desktop)
 
 **ڕێگای ٢ — GitHub (بێ دامەزراندنی هیچ شتێک):** پڕۆژەکە بخەرە سەر GitHub ← Actions ← *Build Windows* ← Run workflow ← هەردوو فایل لە Artifacts دابگرە.
 
@@ -19,6 +19,12 @@ Construction Materials Lab Management System — v1.0.0
 - ئەگەر فایلێکی `portable.txt` لە تەنیشت exe دابنێیت، داتاکان لە فۆڵدەری `LabData` ی تەنیشتی هەڵدەگیرێن (بۆ فلاش).
 - ئەگەرنا لە `%APPDATA%\ConstructionLab` — لە کاتی لابردن یان نوێکردنەوەی بەرنامە ناسڕدرێنەوە.
 - بۆ پەنجەرەی ناوخۆیی بەرنامە pywebview پێویستی بە Microsoft Edge WebView2 ە (لە Windows 10/11 هەیە).
+
+## ئەپی مۆبایل (Android)
+- `android/` — ئەپێکی WebView کە بە کۆمپیوتەری ئۆفیس (دۆخی تۆڕ) دەبەسترێتەوە؛ داتا لەسەر کۆمپیوتەرەکە دەمێنێتەوە.
+- GitHub ← Actions ← **Build Android** ← Artifacts ← `Taqiga-Android-APK`.
+- ئەپ: گەڕانی خۆکار بۆ کۆمپیوتەر لە Wi-Fi، کامێرا بۆ وێنە، داگرتنی Excel/PDF، چاپکردن لە ڕێگەی Android.
+- واژوو: بۆ کلیلی هەمیشەیی Secrets ی `ANDROID_KEYSTORE_B64`، `ANDROID_KEYSTORE_PASS`، `ANDROID_KEY_ALIAS` دابنێ.
 
 ## تۆڕ (چەند بەکارهێنەر)
 ڕێکخستنەکان ← تۆڕ ← «ڕێگەدان بە کۆمپیوتەرەکانی تر» ← بەرنامە دابخە و بیکەرەوە. یان `start_lan_server.bat`.

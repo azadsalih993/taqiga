@@ -533,3 +533,26 @@ a.mention:hover { text-decoration: underline; }
 .date-input.bad .date-text { border-color: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
 .data-table .date-input .date-text { min-width: 118px; }
 .month-input select { padding: 0 30px 0 12px; background-position: right 10px center !important; }
+
+/* ---------- مۆبایل (ئەپی Android و وێبگەڕی مۆبایل) ---------- */
+@media (max-width: 860px) {
+  /* لاتەنیشت بە transform لە دەرەوەی شاشە دانانرێت (ئەوە پەڕەکەی پانتر دەکرد و هەمووی بچووک دەبووەوە) */
+  .sidebar, [dir="rtl"] .sidebar { transform: none !important; visibility: hidden; opacity: 0; pointer-events: none; transition: opacity .15s ease, visibility .15s ease; }
+  .nav-open .sidebar { visibility: visible; opacity: 1; pointer-events: auto; }
+  /* ستوونی دووانە ← یەک ستوون */
+  .grid[style*="2fr"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .search-box { width: auto; flex: 1 1 auto; min-width: 0; }
+  .search-box kbd { display: none; }
+}
+@media (max-width: 600px) {
+  .topbar { gap: 6px; padding: 0 10px; }
+  .topbar .page-title { display: none; }
+  .lang-switch .ellipsis, .lang-switch .dropdown > .btn.sm { font-size: 0; gap: 0; }
+  .lang-switch .dropdown > .btn.sm .icon { font-size: initial; }
+  .content { padding: 12px; }
+  .page-head { flex-wrap: wrap; }
+  .card-head { flex-wrap: wrap; }
+  .sticky-foot { flex-wrap: wrap; }
+  .steps .step { padding: 6px 10px; font-size: 13px; }
+}
+@media (max-width: 600px) { .tbl b.ltr, .tbl .num { white-space: nowrap; } }
