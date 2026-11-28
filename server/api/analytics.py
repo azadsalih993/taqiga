@@ -8,6 +8,7 @@ import re
 from datetime import date
 
 from flask import Blueprint, jsonify, request, current_app
+from ..dates import try_parse_date
 
 from . import to_int, int_list
 from .catalog import load_type
@@ -31,10 +32,10 @@ def _where(a):
         p += tags
     if a.get("date_from"):
         w.append("r.test_date >= ?")
-        p.append(a["date_from"])
+        p.append((try_parse_date(a["date_from"]) or a["date_from"]))
     if a.get("date_to"):
         w.append("r.test_date <= ?")
-        p.append(a["date_to"])
+        p.append((try_parse_date(a["date_to"]) or a["date_to"]))
     if a.get("status"):
         w.append("r.status = ?")
         p.append(a["status"])

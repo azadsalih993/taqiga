@@ -48,8 +48,8 @@
         h("div.form-sep", icon("info", "sm"), t("common.more")),
         App.field(t("projects.contractor"), inp("contractor"), { cls: "w-third" }),
         App.field(t("report.location"), inp("location"), { cls: "w-third" }),
-        App.field(t("projects.start"), inp("start_date", "date"), { cls: "w-third" }),
-        App.field(t("projects.end"), inp("end_date", "date"), { cls: "w-third" }),
+        App.field(t("projects.start"), App.dateInput(d.start_date || "", (v) => (d.start_date = v)), { cls: "w-third" }),
+        App.field(t("projects.end"), App.dateInput(d.end_date || "", (v) => (d.end_date = v)), { cls: "w-third" }),
         App.field(t("report.notes"), h("textarea", { rows: 2, value: d.notes || "", oninput: (e) => (d.notes = e.target.value) }), { cls: "w-full" })),
       footer: [h("button.btn", { onclick: () => md.close() }, t("common.cancel")), h("button.btn.primary", { onclick: async () => {
         if (!d.name.trim()) return App.toast(t("err.name_required"), "err");

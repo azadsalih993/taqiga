@@ -197,7 +197,8 @@
       }
       if (f.type === "text" || f.type === "date" || f.type === "textarea" || f.type === "checkbox") {
         return App.field(t("types.default"), f.type === "checkbox" ? App.select([{ value: "", label: t("common.no") }, { value: "1", label: t("common.yes") }], f.default_value, { onchange: (e) => { f.default_value = e.target.value; markDirty(); } })
-          : h("input", { type: f.type === "date" ? "date" : "text", value: f.default_value ?? "", oninput: (e) => { f.default_value = e.target.value; markDirty(); } }), { cls: "w-third" });
+          : f.type === "date" ? App.dateInput(f.default_value ?? "", (v) => { f.default_value = v; markDirty(); })
+            : h("input", { type: "text", value: f.default_value ?? "", oninput: (e) => { f.default_value = e.target.value; markDirty(); } }), { cls: "w-third" });
       }
       if (f.type === "table") return h("div.field.w-full", tableColumnsEditor(f, others, tableRefs.filter((r) => !r.startsWith(f.key + "."))));
       return null;

@@ -11,7 +11,7 @@ Construction Materials Lab Management System — v1.0.0
 ## دروستکردنی exe (Windows)
 **ڕێگای ١ — لەسەر کۆمپیوتەری خۆت:** دوو کرتە لەسەر `build_exe.bat`
 - ئەنجام: `dist\ConstructionLab\ConstructionLab.exe` (فۆڵدەری portable)
-- ئەگەر [Inno Setup 6](https://jrsoftware.org/isinfo.php) دامەزرابێت: `dist\ConstructionLab-Setup-1.6.0.exe` (دامەزرێنەر لەگەڵ ئایکۆن لەسەر Desktop)
+- ئەگەر [Inno Setup 6](https://jrsoftware.org/isinfo.php) دامەزرابێت: `dist\ConstructionLab-Setup-1.6.1.exe` (دامەزرێنەر لەگەڵ ئایکۆن لەسەر Desktop)
 
 **ڕێگای ٢ — GitHub (بێ دامەزراندنی هیچ شتێک):** پڕۆژەکە بخەرە سەر GitHub ← Actions ← *Build Windows* ← Run workflow ← هەردوو فایل لە Artifacts دابگرە.
 
@@ -82,6 +82,12 @@ migration ێکی نوێ لە کۆتایی `MIGRATIONS` ی `server/db.py` زیا�
 - (1.6) ڕەشنووسی فۆرم خۆکار لە وێبگەڕ هەڵدەگیرێت (بڕانی کارەبا) و دوای کردنەوە پێشنیاری گەڕاندنەوە دەکرێت.
 - (1.6) کردنەوەی دووەمی بەرنامە هەمان سێرڤەر بەکاردەهێنێت (دوو سێرڤەر لەسەر یەک بنکەی داتا نابێت).
 - (1.6) کۆدی QR (LABV2) پڕۆژە، تاوەر، بڕگە و تاقیگەش دەپارێزێت؛ کۆدی LABV1 ی کۆن هەر کار دەکات.
+
+## بەروار
+- هەموو بەروارەکان بە شێوەی **dd/mm/yyyy** پیشان دەدرێن و دەنووسرێن (بەبێ گوێدانە ڕێکخستنی Windows).
+  لە ناوخۆدا (بنکەی داتا/API) هەمیشە `yyyy-mm-dd` ـە. `server/dates.py` تاکە شوێنی خوێندنەوەی بەروارە:
+  dd/mm/yyyy، d/m/yy، dd.mm.yyyy، ddmmyyyy، ژمارەی کوردی/عەرەبی و بەرواری Excel وەردەگرێت؛ بەرواری مەحاڵ ← هەڵەی `invalid_date`.
+- لە Excel دا بەروارەکان بەرواری ڕاستەقینەن بە شێوەی `dd/mm/yyyy`.
 
 ## پڕۆژە، تاوەر و سەرەی ڕاپۆرت
 - هەر پڕۆژەیەک چەند **تاوەر / بەش**ی هەیە (خشتەی `project_parts`). لە لاپەڕەی پڕۆژەکان یان ڕاستەوخۆ لە فۆرمی ڕاپۆرت زیاد دەکرێن.

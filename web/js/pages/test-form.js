@@ -135,7 +135,7 @@
     };
     const datalists = () => h("div.hidden", HEAD_KEYS.concat(["element", "location", "supplier", "technician"]).map((k) => h("datalist#sg-" + k, (sugg[k] || []).map((v) => h("option", { value: v })))));
     const bind = (key, attrs) => h("input", Object.assign({ type: "text", value: rep[key] || "", list: "sg-" + key, autocomplete: "off", oninput: (e) => { rep[key] = e.target.value; markDirty(); } }, attrs || {}));
-    const dateInp = h("input", { type: "date", value: rep.test_date || "", onchange: (e) => { rep.test_date = e.target.value; markDirty(); loadPreview(); } });
+    const dateInp = App.dateInput(rep.test_date || "", (v) => { rep.test_date = v; markDirty(); loadPreview(); });
     // لیستی هەڵبژاردن بۆ خانە دەقییەکانی سەرە: هەڵبژاردن یان زیادکردنی ڕاستەوخۆ
     const pick = (key, ph, onPicked) => C.combo({
       items: (sugg[key] || []).concat(rep[key] && !(sugg[key] || []).includes(rep[key]) ? [rep[key]] : []).map((v) => ({ value: v, label: v })),
@@ -178,7 +178,7 @@
       h("div.form-sep", icon("file-text", "sm"), t("form.report_details")),
       h("div.field.w-third", h("label.lbl", t("report.report_no")), rno, h("div.hint", t("form.report_no_hint"))),
       h("div.field.w-third" + (errors.test_date ? ".invalid" : ""), h("label.lbl", t("report.test_date"), h("span.req", "*")), dateInp, errors.test_date ? h("div.err", t("valid." + errors.test_date)) : null),
-      App.field(t("report.sample_date"), h("input", { type: "date", value: rep.sample_date || "", onchange: (e) => { rep.sample_date = e.target.value; markDirty(); } }), { cls: "w-third" }),
+      App.field(t("report.sample_date"), App.dateInput(rep.sample_date || "", (v) => { rep.sample_date = v; markDirty(); }), { cls: "w-third" }),
       App.field(t("report.title"), bind("title", { placeholder: t("form.title_ph"), list: null }), { cls: "w-half" }),
       App.field(t("report.sample_no"), bind("sample_no", { list: null }), { cls: "w-half" }),
       App.field(t("report.location"), bind("location"), { cls: "w-third" }),
@@ -194,7 +194,7 @@
         item(t("report.lab_name"), rep.lab_name),
         item(t("report.supervisor_company"), rep.supervisor_company), item(t("report.design_office"), rep.design_office),
         item(t("report.supervisor_engineer"), rep.supervisor_engineer), item(t("report.office_engineer"), rep.office_engineer),
-        item(t("report.test_date"), rep.test_date), item(t("report.report_no"), rep.report_no || (existing && existing.report_no)));
+        item(t("report.test_date"), rep.test_date ? App.fmtDate(rep.test_date) : ""), item(t("report.report_no"), rep.report_no || (existing && existing.report_no)));
     };
     const goStep = (n) => {
       if (n === 2 && !rep.project_id && !existing) {
@@ -360,7 +360,7 @@
     }
 
     function build() {
-      dateInp.value = rep.test_date || "";
+      dateInp.setValue(rep.test_date || "");
       rno.value = rep.report_no || "";
       notes.value = rep.notes || "";
       renderPart();
@@ -373,7 +373,7 @@
           [h("a.btn.ghost", { href: existing ? "#/reports/" + existing.id : "#/new" }, t("common.cancel"))],
           h("span.row.gap-sm", h("span.type-dot", { style: { "--c": type.color } }), App.loc(type), type.standard ? h("span.faint", "· " + type.standard) : null)),
         existing && existing.status === "final" ? h("div.alert.warn.mb", icon("alert-triangle"), t("form.editing_final")) : null,
-        theCase ? h("div.alert.info.mb", icon("hourglass"), h("div", t("form.for_case", { no: theCase.case_no, d: theCase.pour_date }), " — ", h("a", { href: "#/pours/" + theCase.id }, t("common.view")))) : null,
+        theCase ? h("div.alert.info.mb", icon("hourglass"), h("div", t("form.for_case", { no: theCase.case_no, d: App.fmtDate(theCase.pour_date) }), " — ", h("a", { href: "#/pours/" + theCase.id }, t("common.view")))) : null,
         stepper];
       if (step === 1) {
         App.add(App.clear(root), ...top,

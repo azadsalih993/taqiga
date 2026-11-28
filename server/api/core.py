@@ -11,6 +11,7 @@ from . import body, to_int
 from ..auth import (PERMISSIONS, SUPER_ADMIN, hash_password, verify_password, current_user,
                     login_required, require, audit, load_user)
 from ..config import APP_VERSION, IMAGE_EXTENSIONS
+from ..dates import try_parse_date
 from ..db import rows, row, scalar, execute, now, get_setting, set_setting, transaction
 from ..seed import DEFAULT_SETTINGS
 
@@ -397,10 +398,10 @@ def list_audit():
         params.append(a["action"])
     if a.get("date_from"):
         where.append("created_at >= ?")
-        params.append(a["date_from"])
+        params.append((try_parse_date(a["date_from"]) or a["date_from"]))
     if a.get("date_to"):
         where.append("created_at <= ?")
-        params.append(a["date_to"] + " 23:59:59")
+        params.append((try_parse_date(a["date_to"]) or a["date_to"]) + " 23:59:59")
     if a.get("q"):
         where.append("(details LIKE ? OR username LIKE ?)")
         params += [f"%{a['q']}%"] * 2

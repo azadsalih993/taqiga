@@ -19,9 +19,9 @@
           ...[[t("report.report_no"), r.report.report_no], [t("report.test_type"), App.loc(r.report, "type_name")], [t("report.project"), r.report.project_name],
             [t("report.part"), r.report.part_name], [t("report.element"), r.report.element], [t("report.lab_name"), r.report.lab_name],
             [t("report.supervisor_engineer"), r.report.supervisor_engineer],
-            [t("report.test_date"), r.report.test_date], [t("report.result"), App.resultBadge(r.report.result)], [t("report.updated_at"), App.fmtDateTime(r.report.updated_at)]]
+            [t("report.test_date"), App.fmtDate(r.report.test_date)], [t("report.result"), App.resultBadge(r.report.result)], [t("report.updated_at"), App.fmtDateTime(r.report.updated_at)]]
             .map(([k, v]) => h("div.info-item", h("div.k", k), h("div.v", v || "—")))) : null,
-        r.printed ? h("div.small", t("verify.printed_values", { d: r.printed.test_date, r: t("result." + r.printed.result) })) : null,
+        r.printed ? h("div.small", t("verify.printed_values", { d: App.fmtDate(r.printed.test_date), r: t("result." + r.printed.result) })) : null,
         r.report && r.report.code_version === "LABV1" && r.status === "authentic" ? h("div.small.muted", t("verify.v1_note")) : null,
         r.status === "authentic" ? h("div.small", h("b", t("verify.compare_hint"))) : null,
         r.report && !r.report.deleted_at ? h("div", h("a.btn.sm", { href: "#/reports/" + r.report.id }, icon("eye", "sm"), t("common.view"))) : null)));

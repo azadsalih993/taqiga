@@ -25,6 +25,7 @@ from flask import Blueprint, jsonify, request, send_file, current_app
 from . import body, to_int, to_float
 from ..auth import require, current_user, audit, has_perm
 from ..config import BLOCKED_EXTENSIONS
+from ..dates import parse_date, try_parse_date
 from ..db import rows, row, scalar, now, transaction, next_counter, get_setting
 from .. import criteria as criteria_mod
 
@@ -169,10 +170,10 @@ def list_cases():
         params += [f"%{a['q']}%"] * 6
     if a.get("date_from"):
         q += " AND c.pour_date >= ?"
-        params.append(a["date_from"])
+        params.append((try_parse_date(a["date_from"]) or a["date_from"]))
     if a.get("date_to"):
         q += " AND c.pour_date <= ?"
-        params.append(a["date_to"])
+        params.append((try_parse_date(a["date_to"]) or a["date_to"]))
     items = _enrich(rows(q + " ORDER BY c.pour_date DESC, c.id DESC", params))
     counts = {s: 0 for s in STAGES}
     counts["open"] = counts["overdue"] = 0
@@ -236,19 +237,20 @@ def _values(d):
             to_int(d.get("part_id")) if d.get("project_id") else None)
 
 
-def _valid_date(s):
+def _valid_date(d):
+    """بەرواری ڕشتن: dd/mm/yyyy یان yyyy-mm-dd ← yyyy-mm-dd لە ناو d دا. False ئەگەر هەڵە/بەتاڵ بێت."""
     try:
-        datetime.fromisoformat(s or "")
-        return True
+        d["pour_date"] = parse_date(d.get("pour_date"))
     except ValueError:
         return False
+    return bool(d["pour_date"])
 
 
 @bp.post("/cases")
 @require("cases.manage")
 def create_case():
     d = body()
-    if not _valid_date(d.get("pour_date")):
+    if not _valid_date(d):
         return jsonify(error="validation", fields={"pour_date": "required"}), 422
     year = d["pour_date"][:4]
     with transaction() as con:
@@ -272,7 +274,7 @@ def update_case(cid):
     if not c:
         return jsonify(error="not_found"), 404
     d = body()
-    if not _valid_date(d.get("pour_date")):
+    if not _valid_date(d):
         return jsonify(error="validation", fields={"pour_date": "required"}), 422
     with transaction() as con:
         con.execute("""UPDATE cases SET project_id=?, pour_date=?, element=?, location=?, spec_strength=?, volume=?, supplier=?,
@@ -319,7 +321,7 @@ def designer(cid):
         return jsonify(error="validation", fields={"decision": "required"}), 422
     with transaction() as con:
         con.execute("""UPDATE cases SET designer_name=?, designer_date=?, designer_decision=?, designer_opinion=?, updated_at=?
-                       WHERE id=?""", (d.get("name"), d.get("date") or date.today().isoformat(), d["decision"],
+                       WHERE id=?""", (d.get("name"), try_parse_date(d.get("date")) or date.today().isoformat(), d["decision"],
                                        d.get("opinion"), now(), cid))
         _event(con, cid, "designer_opinion", {"decision": d["decision"], "name": d.get("name")})
     audit("designer", "case", cid, d)

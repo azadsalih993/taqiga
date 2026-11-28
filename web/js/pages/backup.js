@@ -31,7 +31,7 @@
       h("div.kpi", { style: { padding: 0 } }, h("div.kpi-icon.tone-" + (healthy ? "green" : "amber"), icon(healthy ? "shield-check" : "alert-triangle", "lg")),
         h("div", h("div.kpi-val", { style: { fontSize: "18px" } }, healthy ? t("backup.healthy") : last ? t("backup.attention") : t("backup.never")),
           h("div.kpi-label", t("backup.last") + ": " + (d.last ? App.fmtDateTime(d.last) : "—")),
-          h("div.kpi-label", t("backup.next") + ": " + (s.backup_auto_enabled ? (next ? next.toISOString().slice(0, 16).replace("T", " ") : t("backup.soon")) : t("backup.auto_off"))))),
+          h("div.kpi-label", t("backup.next") + ": " + (s.backup_auto_enabled ? (next ? App.fmtDateTime(App.localStamp(next)) : t("backup.soon")) : t("backup.auto_off"))))),
       h("div.grow", { style: { minWidth: "260px" } }, h("div.stack.gap-sm", note, h("div", nowBtn))),
       storage ? h("div.small", { style: { minWidth: "220px" } }, h("table.kv-table", h("tbody",
         h("tr", h("td", t("backup.db_size")), h("td.num", App.fmtSize(storage.db))),

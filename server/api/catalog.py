@@ -9,6 +9,7 @@ from flask import Blueprint, jsonify, request, send_file
 
 from . import body, to_int, to_float
 from ..auth import require, login_required, audit, has_perm
+from ..dates import try_parse_date
 from ..db import rows, row, scalar, execute, now, transaction
 from ..formula import validate as validate_formula
 from .. import criteria as criteria_mod
@@ -62,7 +63,7 @@ def _project_values(d):
         if k == "active":
             v = 1 if d.get("active", True) else 0
         elif k in ("start_date", "end_date"):
-            v = v or None
+            v = try_parse_date(v)
         elif isinstance(v, str):
             v = v.strip() or None
         out.append(v)
@@ -617,18 +618,30 @@ def type_template(tid):
             c.fill, c.font, c.alignment = head_fill, head_font, Alignment(horizontal="center", wrap_text=True)
         for i in range(1, len(headers) + 1):
             ws.column_dimensions[ws.cell(1, i).column_letter].width = 20
+        # ستوونەکانی بەروار: dd/mm/yyyy
+        date_cols = [3, 4] + [len(basic_labels) + 1 + j for j, f in enumerate(simple) if f["type"] == "date"]
+        for ci in date_cols:
+            letter = ws.cell(1, ci).column_letter
+            for r_ in range(2, 202):
+                ws[f"{letter}{r_}"].number_format = "dd/mm/yyyy"
     else:
         ws.title = "Report"
         ws.append(["Field", "Value"])
         for c in ws[1]:
             c.fill, c.font = head_fill, head_font
-        for b in basic_labels:
-            ws.append([b, None])
+        for i_, b in enumerate(basic_labels):
+            ws.append([b, None, "dd/mm/yyyy" if i_ in (2, 3) else None])
+            if i_ in (2, 3):
+                ws.cell(ws.max_row, 2).number_format = "dd/mm/yyyy"
         for f in simple:
             hint = ""
             if f["type"] in ("select", "multiselect") and f.get("options"):
                 hint = " / ".join(map(str, f["options"]))
+            elif f["type"] == "date":
+                hint = "dd/mm/yyyy"
             ws.append([lab(f) + (f" ({f['unit']})" if f.get("unit") else ""), None, hint])
+            if f["type"] == "date":
+                ws.cell(ws.max_row, 2).number_format = "dd/mm/yyyy"
         ws.column_dimensions["A"].width, ws.column_dimensions["B"].width, ws.column_dimensions["C"].width = 36, 28, 40
     for tf in tables:
         s = wb.create_sheet(re.sub(r"[\[\]\*\?/\\:]", "", lab(tf))[:30] or tf["key"])

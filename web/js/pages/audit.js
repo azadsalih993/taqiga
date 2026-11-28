@@ -33,8 +33,8 @@
     const ent = App.select([{ value: "", label: t("common.all") }].concat(ENTITIES.map((e) => ({ value: e, label: t("audit.e_" + e) }))), f.entity, { onchange: (e) => { f.entity = e.target.value; f.page = 1; load(); } });
     const act = App.select([{ value: "", label: t("common.all") }].concat(["create", "update", "delete", "restore", "status", "login", "logout", "upload", "import", "export", "purge", "duplicate", "toggle", "merge"].map((a) => ({ value: a, label: t("audit.action_" + a) }))), f.action, { onchange: (e) => { f.action = e.target.value; f.page = 1; load(); } });
     const qs = h("input", { type: "search", value: f.q, placeholder: t("common.search"), oninput: App.debounce((e) => { f.q = e.target.value; f.page = 1; load(); }, 400) });
-    const df = h("input", { type: "date", value: f.date_from, onchange: (e) => { f.date_from = e.target.value; load(); } });
-    const dt = h("input", { type: "date", value: f.date_to, onchange: (e) => { f.date_to = e.target.value; load(); } });
+    const df = App.dateInput(f.date_from, (v) => { f.date_from = v; load(); });
+    const dt = App.dateInput(f.date_to, (v) => { f.date_to = v; load(); });
     App.renderPage(t("nav.audit"), App.pageHead(t("nav.audit"), "scroll-text", null, t("audit.sub")),
       h("div.card", h("div.filter-panel", App.field(t("audit.entity"), ent), App.field(t("audit.action"), act), App.field(t("reports.date_from"), df), App.field(t("reports.date_to"), dt), h("div.span-all", qs)), box));
     load();

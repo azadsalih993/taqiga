@@ -52,7 +52,7 @@
       info(t("report.supervisor_company"), r.supervisor_company), info(t("report.design_office"), r.design_office),
       info(t("report.supervisor_engineer"), r.supervisor_engineer), info(t("report.office_engineer"), r.office_engineer),
       info(t("report.test_date"), h("span.num", App.fmtDate(r.test_date))),
-      info(t("report.sample_date"), r.sample_date ? h("span.num", r.sample_date) : null),
+      info(t("report.sample_date"), r.sample_date ? h("span.num", App.fmtDate(r.sample_date)) : null),
       info(t("report.sample_no"), r.sample_no), info(t("report.location"), r.location), info(t("report.element"), r.element),
       info(t("report.supplier"), r.supplier), info(t("report.technician"), r.technician),
       r.type_snapshot && r.type_snapshot.standard ? info(t("types.standard"), r.type_snapshot.standard) : null);
@@ -113,7 +113,7 @@
       App.pageHead(h("span.row", h("span.ltr", r.report_no), App.resultBadge(r.result), App.statusBadge(r.status)), null, actions, r.title || typeName),
       r.deleted_at ? h("div.alert.err.mb", icon("trash-2"), t("report.in_trash", { d: App.fmtDateTime(r.deleted_at) })) : null,
       locked ? h("div.alert.info.mb", icon("shield-check"), t("report.locked")) : null,
-      r.case ? h("div.alert.info.mb", icon("hourglass"), h("div", t("report.part_of_case"), " ", h("a.ltr", { href: "#/pours/" + r.case.id }, h("b", r.case.case_no)), " · " + t("pours.pour_date") + ": " + r.case.pour_date)) : null,
+      r.case ? h("div.alert.info.mb", icon("hourglass"), h("div", t("report.part_of_case"), " ", h("a.ltr", { href: "#/pours/" + r.case.id }, h("b", r.case.case_no)), " · " + t("pours.pour_date") + ": " + App.fmtDate(r.case.pour_date))) : null,
       h("div.grid", { style: { gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1fr)" } },
         h("div.stack", { style: { gap: "16px" } },
           h("div.card", h("div.card-head", h("h3", icon("info", "sm"), t("form.basic_info"))), h("div.card-body", basics)),
@@ -164,7 +164,7 @@
         [t("report.supervisor_engineer"), r.supervisor_engineer], [t("report.office_engineer"), r.office_engineer],
         [t("report.sample_no"), r.sample_no],
         [t("report.location"), r.location], [t("report.element"), r.element],
-        [t("report.sample_date"), r.sample_date], [t("report.supplier"), r.supplier],
+        [t("report.sample_date"), r.sample_date ? App.fmtDate(r.sample_date) : ""], [t("report.supplier"), r.supplier],
         [t("report.technician"), r.technician], [t("types.standard"), (r.type_snapshot || {}).standard],
       ].filter((x) => x[1]);
       const infoRows = [];
@@ -210,7 +210,7 @@
         withQR ? h("div", { style: { display: "flex", alignItems: "center", gap: "12px", marginTop: "16px", pageBreakInside: "avoid" } },
           h("img", { src: `/api/reports/${r.id}/qr.svg?` + Date.now(), style: { width: "84px", height: "84px" } }),
           h("div", { style: { fontSize: "10px", color: "#444" } }, h("b", t("print.qr_title")), h("div", t("print.qr_hint")), h("div", { style: { fontFamily: "monospace", direction: "ltr", marginTop: "3px" } }, vcode))) : null,
-        h("div.pr-foot", h("span", s.report_footer || ""), h("span.ltr", t("print.printed") + ": " + new Date().toISOString().slice(0, 16).replace("T", " "))));
+        h("div.pr-foot", h("span", s.report_footer || ""), h("span.ltr", t("print.printed") + ": " + App.nowText())));
     };
     build();
     const close = () => { pv.remove(); document.body.classList.remove("printing"); history.length > 1 ? history.back() : App.go("#/reports/" + r.id); };

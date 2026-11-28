@@ -21,6 +21,7 @@ from ..db import rows, row, scalar, execute, now, transaction, get_setting, next
 from ..formula import compute_fields, auto_result
 from .. import criteria as criteria_mod
 from .. import extract
+from ..dates import parse_date, try_parse_date
 from .. import backup as bk
 
 bp = Blueprint("reports", __name__, url_prefix="/api")
@@ -82,6 +83,8 @@ def clean_data(fields, data, enforce_required):
                         rr[c["key"]] = None if n == "invalid" else n
                     elif c["type"] == "checkbox":
                         rr[c["key"]] = bool(cv)
+                    elif c["type"] == "date":
+                        rr[c["key"]] = try_parse_date(cv) or (None if cv in (None, "") else str(cv))
                     elif c["type"] != "formula":
                         rr[c["key"]] = None if cv in (None, "") else str(cv)
                 if any(val not in (None, "", False) for val in rr.values()):
@@ -89,6 +92,12 @@ def clean_data(fields, data, enforce_required):
             out[k] = res
         elif t == "formula":
             out[k] = None  # دواتر حیساب دەکرێت
+        elif t == "date":
+            # بەروار هەمیشە yyyy-mm-dd هەڵدەگیرێت (dd/mm/yyyy ش وەردەگیرێت)
+            try:
+                out[k] = parse_date(v)
+            except ValueError:
+                errors[k] = "invalid_date"
         else:
             out[k] = None if v in (None, "") else str(v)
         if enforce_required and f.get("required") and t != "formula":
@@ -206,6 +215,14 @@ def save_report(d, existing=None):
             if dv not in (None, "") and data_in.get(f["key"]) in (None, "") and f["type"] not in ("table", "formula"):
                 data_in[f["key"]] = [dv] if f["type"] == "multiselect" else dv
     data, errors = clean_data(active_fields, data_in, enforce_required=(status == "final"))
+    # بەرواری فەحس و نموونە: dd/mm/yyyy یان yyyy-mm-dd ← هەمیشە yyyy-mm-dd هەڵدەگیرێت
+    d = dict(d)
+    for dk in ("test_date", "sample_date"):
+        if dk in d:
+            try:
+                d[dk] = parse_date(d.get(dk))
+            except ValueError:
+                errors[dk] = "invalid_date"
     keep = lambda k: existing is not None and k not in d  # noqa: E731 — خانەی نەنێردراو وەک خۆی دەمێنێتەوە
     test_date = existing["test_date"] if keep("test_date") else (d.get("test_date") or None)
     if status == "final" and not test_date:
@@ -325,10 +342,10 @@ def _filters(a):
             params += tags
     if a.get("date_from"):
         where.append("r.test_date >= ?")
-        params.append(a["date_from"])
+        params.append((try_parse_date(a["date_from"]) or a["date_from"]))
     if a.get("date_to"):
         where.append("r.test_date <= ?")
-        params.append(a["date_to"])
+        params.append((try_parse_date(a["date_to"]) or a["date_to"]))
     if a.get("case_id"):
         where.append("r.case_id = ?")
         params.append(to_int(a["case_id"]))
@@ -1044,10 +1061,30 @@ def build_workbook(reports, lang):
     fill, font = PatternFill("solid", fgColor="1E3A8A"), Font(bold=True, color="FFFFFF")
     w = WORDS.get(lang, WORDS["en"])
 
+    date_re = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+    stamp_re = re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$")
+
     def style(ws, ncols):
         ws.sheet_view.rightToLeft = rtl
         for c in ws[1]:
             c.fill, c.font, c.alignment = fill, font, Alignment(horizontal="center", vertical="center", wrap_text=True)
+        # بەروارەکان وەک بەرواری ڕاستەقینەی Excel بە شێوەی dd/mm/yyyy (بۆ ڕیزبەندی و فلتەر لە Excel)
+        for row_ in ws.iter_rows(min_row=2):
+            for c in row_:
+                v = c.value
+                if isinstance(v, str):
+                    if date_re.match(v):
+                        try:
+                            c.value = datetime.strptime(v, "%Y-%m-%d").date()
+                            c.number_format = "dd/mm/yyyy"
+                        except ValueError:
+                            pass
+                    elif stamp_re.match(v):
+                        try:
+                            c.value = datetime.fromisoformat(v.replace("T", " "))
+                            c.number_format = "dd/mm/yyyy hh:mm"
+                        except ValueError:
+                            pass
         ws.freeze_panes = "B2"
         for i in range(1, ncols + 1):
             ws.column_dimensions[get_column_letter(i)].width = 18

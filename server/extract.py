@@ -20,6 +20,8 @@ import re
 import unicodedata
 from datetime import date, datetime
 
+from .dates import parse_date
+
 # خانە بنەڕەتییەکانی ڕاپۆرت (جگە لە خانەکانی جۆری فەحس)
 BASIC_FIELDS = {
     "report_no": ["report no", "report number", "ژمارەی ڕاپۆرت", "رقم التقرير", "report_no"],
@@ -151,15 +153,14 @@ def _coerce(field, v):
 
 
 def _date(v):
-    if isinstance(v, (int, float)):
-        return str(v)
-    s = str(v).strip()
-    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d.%m.%Y", "%m/%d/%Y", "%Y-%m-%d %H:%M:%S"):
-        try:
-            return datetime.strptime(s[:19], fmt).date().isoformat()
-        except ValueError:
-            continue
-    return s
+    """بەروار لە فایلی هاوردەکراو — ڕۆژ یەکەمە (dd/mm/yyyy). ئەگەر نەناسرایەوە دەقەکە وەک خۆی
+    دەگەڕێتەوە و لە کاتی پاشەکەوتکردن وەک «بەرواری هەڵە» نیشان دەدرێت."""
+    if v is None or v == "":
+        return None
+    try:
+        return parse_date(v)
+    except (ValueError, TypeError):
+        return str(v).strip()
 
 
 def _record_from_pairs(pairs, fields, idx):

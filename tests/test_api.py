@@ -978,3 +978,44 @@ def test_accepting_integrity_alert_reenables_pruning_but_new_problems_alert_agai
     with open(os.path.join(paths.attachments, atts[1]["stored_path"]), "wb") as f:  # کێشەیەکی نوێ
         f.write(b"changed")
     assert bk.create_backup(paths, kind="manual")["warnings"]["modified"] == [atts[1]["stored_path"]]
+
+
+# ------------------------------------------------------------------ بەروار dd/mm/yyyy
+def test_dates_accept_dmy_and_store_iso(client):
+    t = cube_type(client)
+    r = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "28/11/2026", "sample_date": "1/11/26",
+                                      "data": {"casting_date": "٣١/١٠/٢٠٢٦"}})
+    assert r.status_code == 200, r.json
+    it = r.json["item"]
+    assert it["test_date"] == "2026-11-28" and it["sample_date"] == "2026-11-01" and it["data"]["casting_date"] == "2026-10-31"
+    bad = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "31/02/2026"})
+    assert bad.status_code == 422 and bad.json["fields"]["test_date"] == "invalid_date"
+    bad2 = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-11-28", "data": {"casting_date": "hello"}})
+    assert bad2.status_code == 422 and bad2.json["fields"]["casting_date"] == "invalid_date"
+    # فلتەر بە dd/mm/yyyy
+    assert client.get("/api/reports?date_from=27/11/2026&date_to=29/11/2026").json["total"] == 1
+    # کەیس بە dd/mm/yyyy
+    c = post(client, "/api/cases", {"pour_date": "01/11/2026"})
+    assert c.status_code == 200 and c.json["item"]["pour_date"] == "2026-11-01"
+    assert post(client, "/api/cases", {"pour_date": "99/99/2026"}).status_code == 422
+
+
+def test_excel_export_dates_are_real_dmy_dates(client):
+    import openpyxl
+    from datetime import date as _d
+    t = cube_type(client)
+    post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "28/11/2026"})
+    x = client.get("/api/reports/export.xlsx?lang=en")
+    wb = openpyxl.load_workbook(io.BytesIO(x.data))
+    ws = wb.active
+    head = [c.value for c in ws[1]]
+    cell = ws.cell(2, head.index("Test Date") + 1)
+    assert cell.value.date() == _d(2026, 11, 28) if hasattr(cell.value, "date") else cell.value == _d(2026, 11, 28)
+    assert cell.number_format == "dd/mm/yyyy"
+
+
+def test_import_parser_dates():
+    from server.extract import _date
+    assert _date("8/9/26") == "2026-09-08" and _date("28.11.2026") == "2026-11-28"
+    assert _date(46000) == "2025-12-09" and _date("05/25/2026") == "2026-05-25"
+    assert _date("not a date") == "not a date"

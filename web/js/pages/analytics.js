@@ -13,11 +13,11 @@
     const typeSel = App.select([{ value: "", label: t("common.all") }].concat(App.state.types.map((x) => ({ value: x.id, label: App.loc(x) }))), f.test_type_id, { onchange: (e) => { f.test_type_id = e.target.value; f.field = ""; load(); } });
     const projSel = App.select([{ value: "", label: t("common.all") }].concat(App.state.projects.map((x) => ({ value: x.id, label: x.name }))), f.project_id, { onchange: (e) => { f.project_id = e.target.value; load(); } });
     const tagSel = App.select([{ value: "", label: t("common.all") }].concat(App.state.tags.map((x) => ({ value: x.id, label: App.loc(x) }))), f.tag_id, { onchange: (e) => { f.tag_id = e.target.value; load(); } });
-    const dF = h("input", { type: "date", value: f.date_from, onchange: (e) => { f.date_from = e.target.value; load(); } });
-    const dT = h("input", { type: "date", value: f.date_to, onchange: (e) => { f.date_to = e.target.value; load(); } });
+    const dF = App.dateInput(f.date_from, (v) => { f.date_from = v; load(); });
+    const dT = App.dateInput(f.date_to, (v) => { f.date_to = v; load(); });
     const filters = h("div.card", h("div.filter-panel", { style: { borderBottom: 0, background: "transparent" } },
       App.field(t("report.test_type"), typeSel), App.field(t("report.project"), projSel), App.field(t("nav.tags"), tagSel),
-      h("div", h("label.lbl", t("reports.quick_dates")), C.datePresets((a, b) => { f.date_from = dF.value = a; f.date_to = dT.value = b; load(); })),
+      h("div", h("label.lbl", t("reports.quick_dates")), C.datePresets((a, b) => { f.date_from = a; f.date_to = b; dF.setValue(a); dT.setValue(b); load(); })),
       App.field(t("reports.date_from"), dF), App.field(t("reports.date_to"), dT)));
 
     async function load() {
@@ -53,7 +53,7 @@
       const m = d.monthly;
       const rtl = App.isRTL();
       const axes = (stacked, horizontal) => ({ x: { stacked, grid: { display: false }, reverse: rtl && !horizontal, beginAtZero: true, ticks: { precision: 0 } }, y: { stacked, beginAtZero: true, ticks: { precision: 0 }, position: rtl ? "right" : "left" } });
-      charts.push(App.chart(c1, { type: "bar", data: { labels: m.months, datasets: [
+      charts.push(App.chart(c1, { type: "bar", data: { labels: m.months.map(App.fmtMonth), datasets: [
         { label: t("result.pass"), data: m.pass, backgroundColor: App.COLORS.pass, borderRadius: 4 },
         { label: t("result.fail"), data: m.fail, backgroundColor: App.COLORS.fail, borderRadius: 4 },
         { label: t("result.pending"), data: m.pending.map((x, i) => x + m.na[i]), backgroundColor: App.COLORS.pending, borderRadius: 4 }] }, options: { scales: axes(true) } }));
@@ -109,7 +109,7 @@
       if (s.moving_avg) lines.push({ label: t("analytics.moving_avg"), data: s.moving_avg, borderColor: "#9333ea", borderWidth: 2.5, pointRadius: 0, tension: .3 });
       if (d.spec_min != null) lines.push({ label: t("types.spec_min"), data: d.series.map(() => d.spec_min), borderColor: App.COLORS.fail, borderDash: [6, 3], pointRadius: 0 });
       if (d.spec_max != null) lines.push({ label: t("types.spec_max"), data: d.series.map(() => d.spec_max), borderColor: App.COLORS.pending, borderDash: [6, 3], pointRadius: 0 });
-      charts.push(App.chart(lc, { type: "line", data: { labels: d.series.map((x) => x.date + " · " + x.report_no), datasets: lines },
+      charts.push(App.chart(lc, { type: "line", data: { labels: d.series.map((x) => App.fmtDate(x.date) + " · " + x.report_no), datasets: lines },
         options: { onClick: (e, els) => { const el = els.find((x) => x.datasetIndex === 0); if (el) App.go("#/reports/" + d.series[el.index].id); },
           scales: { x: { reverse: App.isRTL(), ticks: { callback: function (v) { return this.getLabelForValue(v).split(" · ")[0]; }, maxRotation: 0, autoSkip: true } }, y: { position: App.isRTL() ? "right" : "left" } } } }));
       const he = s.histogram;

@@ -32,8 +32,8 @@
       b.onclick = () => { const v = String(val); sel[key].has(v) ? sel[key].delete(v) : sel[key].add(v); b.classList.toggle("on"); f.page = 1; load(); };
       return b;
     }));
-    const dFrom = h("input", { type: "date", value: f.date_from || "", onchange: (e) => { f.date_from = e.target.value; f.page = 1; load(); } });
-    const dTo = h("input", { type: "date", value: f.date_to || "", onchange: (e) => { f.date_to = e.target.value; f.page = 1; load(); } });
+    const dFrom = App.dateInput(f.date_from || "", (v) => { f.date_from = v; f.page = 1; load(); });
+    const dTo = App.dateInput(f.date_to || "", (v) => { f.date_to = v; f.page = 1; load(); });
     const fieldFilter = h("div.span-2");
     const renderFieldFilter = () => {
       App.clear(fieldFilter);
@@ -69,7 +69,7 @@
       partsFilter,
       h("div", App.field(t("reports.date_from"), dFrom)),
       h("div", App.field(t("reports.date_to"), dTo)),
-      h("div.span-2", h("label.lbl", t("reports.quick_dates")), C.datePresets((a, b) => { f.date_from = dFrom.value = a; f.date_to = dTo.value = b; f.page = 1; load(); })),
+      h("div.span-2", h("label.lbl", t("reports.quick_dates")), C.datePresets((a, b) => { f.date_from = a; f.date_to = b; dFrom.setValue(a); dTo.setValue(b); f.page = 1; load(); })),
       fieldFilter, users,
       h("div", { style: { paddingTop: "26px" } }, h("label.check", h("input", { type: "checkbox", checked: f.has_attachments === "1", onchange: (e) => { f.has_attachments = e.target.checked ? "1" : ""; load(); } }), t("reports.has_attachments"))),
       h("div.span-all.row", { style: { justifyContent: "flex-end" } }, h("button.btn.sm.ghost", { onclick: () => App.go(trash ? "#/trash" : "#/reports") }, icon("rotate-ccw", "sm"), t("reports.clear_filters"))));

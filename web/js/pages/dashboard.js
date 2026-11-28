@@ -89,7 +89,7 @@
       h("div.grid", { style: { gridTemplateColumns: "2fr 1fr", marginTop: "16px" } }, h("div.stack", recent, typesCard), side));
 
     const m = d.monthly;
-    App.chart(monthlyCanvas, { type: "bar", data: { labels: m.months, datasets: [
+    App.chart(monthlyCanvas, { type: "bar", data: { labels: m.months.map(App.fmtMonth), datasets: [
       { label: t("result.pass"), data: m.pass, backgroundColor: App.COLORS.pass, borderRadius: 4, stack: "s" },
       { label: t("result.fail"), data: m.fail, backgroundColor: App.COLORS.fail, borderRadius: 4, stack: "s" },
       { label: t("result.pending"), data: m.pending.map((x, i) => x + (m.na[i] || 0)), backgroundColor: App.COLORS.pending, borderRadius: 4, stack: "s" },

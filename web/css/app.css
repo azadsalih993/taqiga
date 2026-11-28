@@ -523,3 +523,13 @@ a.mention:hover { text-decoration: underline; }
 .mention-pop .combo-opt b { flex: none; }
 .ref-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tabs.wrap { flex-wrap: wrap; overflow-x: visible; }
+
+/* ---------- خانەی بەروار dd/mm/yyyy ---------- */
+.date-input { position: relative; display: block; width: 100%; }
+.date-input .date-text { width: 100%; padding-right: 36px; letter-spacing: .02em; }
+.date-input .date-btn { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--text-3); cursor: pointer; padding: 5px; border-radius: 6px; display: inline-flex; }
+.date-input .date-btn:hover { color: var(--accent); background: var(--surface-2); }
+.date-input .date-native { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; margin: 0; }
+.date-input.bad .date-text { border-color: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
+.data-table .date-input .date-text { min-width: 118px; }
+.month-input select { padding: 0 30px 0 12px; background-position: right 10px center !important; }

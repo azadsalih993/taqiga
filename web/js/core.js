@@ -174,8 +174,36 @@
     if (dec != null && dec !== "") return n.toFixed(Number(dec));
     return Math.abs(n) >= 1000 ? n.toLocaleString("en-US", { maximumFractionDigits: 3 }) : String(Math.round(n * 1e4) / 1e4);
   };
-  App.fmtDate = (s) => (s ? String(s).slice(0, 10) : "—");
-  App.fmtDateTime = (s) => (s ? String(s).slice(0, 16) : "—");
+  /* ---------------- بەروار: هەمیشە dd/mm/yyyy (بەبێ گوێدانە ڕێکخستنی Windows) ----------------
+     لە ناوخۆدا (بنکەی داتا و API) بەروار وەک yyyy-mm-dd دەمێنێتەوە؛ تەنها پیشاندان و نووسین dd/mm/yyyy ـە. */
+  const DIGITS = { "٠": 0, "١": 1, "٢": 2, "٣": 3, "٤": 4, "٥": 5, "٦": 6, "٧": 7, "٨": 8, "٩": 9,
+    "۰": 0, "۱": 1, "۲": 2, "۳": 3, "۴": 4, "۵": 5, "۶": 6, "۷": 7, "۸": 8, "۹": 9 };
+  App.latinDigits = (s) => String(s ?? "").replace(/[٠-٩۰-۹]/g, (c) => DIGITS[c]);
+  App.isoToDmy = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || "")); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(s || ""); };
+  App.fmtDate = (s) => (s ? App.isoToDmy(s) : "—");
+  App.fmtDateTime = function (s) {
+    if (!s) return "—";
+    const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(s));
+    return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : App.isoToDmy(s);
+  };
+  App.fmtMonth = (s) => { const m = /^(\d{4})-(\d{2})/.exec(String(s || "")); return m ? `${m[2]}/${m[1]}` : String(s || ""); };
+  /** کاتی ناوخۆیی بە شێوەی "yyyy-mm-dd HH:MM:SS" (بۆ Date ی جاڤاسکریپت) */
+  App.localStamp = (d) => { d = d || new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace("T", " "); };
+  App.nowText = () => App.fmtDateTime(App.localStamp());
+  /** خوێندنەوەی بەرواری نووسراو: dd/mm/yyyy (هەروەها d/m/yy، dd-mm-yyyy، dd.mm.yyyy، ddmmyyyy، ژمارەی کوردی/عەرەبی).
+      "" ← بەتاڵ ، null ← هەڵە ، ئەگەرنا yyyy-mm-dd */
+  App.parseDmy = function (txt) {
+    const s = App.latinDigits(txt).trim();
+    if (!s) return "";
+    let m, d, mo, y;
+    if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+    else if ((m = /^(\d{1,2})[\/.\-\s](\d{1,2})[\/.\-\s](\d{4}|\d{2})$/.exec(s))) { d = +m[1]; mo = +m[2]; y = +m[3] + (m[3].length === 2 ? 2000 : 0); }
+    else if ((m = /^(\d{2})(\d{2})(\d{4})$/.exec(s))) { d = +m[1]; mo = +m[2]; y = +m[3]; }
+    else return null;
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (y < 1900 || y > 2200 || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+    return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  };
   App.fmtSize = function (b) {
     if (b == null) return "—";
     const u = ["B", "KB", "MB", "GB"];
@@ -282,6 +310,56 @@
       s.appendChild(opt);
     }
     return s;
+  };
+  /**
+   * خانەی بەروار بە شێوەی dd/mm/yyyy — نووسین بە دەست یان هەڵبژاردن لە ڕۆژژمێر.
+   * value و onChange بە yyyy-mm-dd ن (هەمان شێوەی بنکەی داتا). el.setValue(iso) / el.getValue()
+   */
+  App.dateInput = function (value, onChange, opts) {
+    opts = opts || {};
+    let iso = value || "";
+    const txt = h("input", { type: "text", class: "num date-text", dir: "ltr", inputmode: "numeric", autocomplete: "off",
+      placeholder: "dd/mm/yyyy", maxlength: 10, value: App.isoToDmy(iso), title: "dd/mm/yyyy" });
+    const native = h("input", { type: "date", class: "date-native", tabindex: -1, "aria-hidden": "true", value: iso });
+    const btn = h("button.date-btn", { type: "button", tabindex: -1, title: t("date.pick") }, App.icon("calendar", "sm"));
+    const wrap = h("div.date-input" + (opts.cls ? "." + opts.cls : ""), opts.style ? { style: opts.style } : {}, txt, btn, native);
+    const emit = (v) => { if (v === iso) return; iso = v; native.value = v || ""; onChange && onChange(v || ""); };
+    txt.addEventListener("input", (e) => {
+      let v = App.latinDigits(txt.value).replace(/\/{2,}/g, "/");
+      // ئاسانکاری: دوای ڕۆژ و مانگ «/» خۆکار دادەنرێت
+      if (e.inputType === "insertText" && /^\d{2}$|^\d{1,2}\/\d{2}$/.test(v)) v += "/";
+      if (v !== txt.value) txt.value = v;
+      const p = App.parseDmy(v);
+      wrap.classList.toggle("bad", p === null && v.length >= 6);
+      if (p !== null) emit(p);
+    });
+    txt.addEventListener("blur", () => {
+      const p = App.parseDmy(txt.value);
+      if (p) txt.value = App.isoToDmy(p);
+      wrap.classList.toggle("bad", p === null);
+    });
+    btn.onclick = () => {
+      native.value = iso || App.today();
+      try { native.showPicker(); } catch (e) { native.focus(); native.click(); }
+    };
+    native.addEventListener("change", () => { txt.value = App.isoToDmy(native.value); wrap.classList.remove("bad"); emit(native.value); });
+    wrap.setValue = (v) => { iso = v || ""; txt.value = App.isoToDmy(iso); native.value = iso; wrap.classList.remove("bad"); };
+    wrap.getValue = () => iso;
+    wrap.input = txt;
+    return wrap;
+  };
+  /** مانگ بە شێوەی mm/yyyy (دوو لیستی هەڵبژاردن). value/onChange: "yyyy-mm" */
+  App.monthInput = function (value, onChange) {
+    const now = new Date().getFullYear();
+    let [y, m] = (value || App.today().slice(0, 7)).split("-");
+    const years = [];
+    for (let i = now + 1; i >= now - 15; i--) years.push(String(i));
+    if (!years.includes(y)) years.push(y);
+    const fire = () => onChange && onChange(`${y}-${m}`);
+    const ms = App.select(Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1).padStart(2, "0"), label: String(i + 1).padStart(2, "0") })), m,
+      { class: "num", style: { width: "84px" }, onchange: (e) => { m = e.target.value; fire(); } });
+    const ys = App.select(years.map((x) => ({ value: x, label: x })), y, { class: "num", style: { width: "104px" }, onchange: (e) => { y = e.target.value; fire(); } });
+    return h("div.row.gap-sm.month-input", { dir: "ltr" }, ms, h("span.faint", "/"), ys);
   };
   App.switchEl = function (checked, onChange, label) {
     const inp = h("input", { type: "checkbox", checked });

@@ -69,7 +69,7 @@
         break;
       }
       case "date":
-        el = h("input", { type: "date", value: data[f.key] ?? "", onchange: (e) => set(e.target.value || null) });
+        el = App.dateInput(data[f.key] ?? "", (v) => set(v || null));
         break;
       case "select":
         el = App.select([{ value: "", label: "—" }].concat((f.options || []).map((o) => ({ value: o, label: o }))), data[f.key], { onchange: (e) => set(e.target.value || null) });
@@ -158,7 +158,7 @@
           } else if (c.type === "checkbox") {
             cell = h("td", { style: { textAlign: "center" } }, h("input", { type: "checkbox", checked: !!r[c.key], onchange: (e) => { r[c.key] = e.target.checked; recompute(); } }));
           } else if (c.type === "date") {
-            cell = h("td", h("input", { type: "date", value: r[c.key] ?? "", onchange: (e) => { r[c.key] = e.target.value || null; recompute(); } }));
+            cell = h("td", App.dateInput(r[c.key] ?? "", (v) => { r[c.key] = v || null; recompute(); }));
           } else {
             const isNum = c.type === "number";
             cell = h("td", h("input", { type: "text", inputmode: isNum ? "decimal" : "text", class: isNum ? "num" : "", value: r[c.key] ?? "",
@@ -203,6 +203,7 @@
         s != null ? icon(s ? "circle-check" : "circle-x", "sm " + (s ? "spec-ok" : "spec-bad")) : null);
     }
     if (f.type === "textarea") return h("div", { style: { whiteSpace: "pre-wrap" } }, v);
+    if (f.type === "date") return h("span.num", App.fmtDate(v));
     return String(v);
   };
   C.displayTable = function (f, rowsArr) {
@@ -219,6 +220,7 @@
           return h("td.num", { style: { color: s === false ? "var(--bad)" : "" } }, App.fmtNum(v, c.decimals));
         }
         if (c.type === "checkbox") return h("td", v ? "✓" : "");
+        if (c.type === "date") return h("td.num", v ? App.fmtDate(v) : "");
         return h("td", v ?? "");
       })))),
       (f.options || {}).show_avg !== false && cols.some((c) => c.type === "number" || c.type === "formula")
@@ -317,7 +319,13 @@
       const create = async () => {
         const text = q.value.trim();
         if (!text) return;
-        try { const v = await onCreate(text); if (v != null) set(v); } catch (e) { App.toast(App.errMsg(e), "err"); }
+        try {
+          const v = await onCreate(text);
+          if (v == null) return;
+          // بەهای نوێ ڕاستەوخۆ دەخرێتە ناو لیستەکە ← یەکسەر دەردەکەوێت و هەڵدەبژێردرێت (بێ جێهێشتنی پەڕە)
+          if (!find(v)) items.unshift({ value: v, label: text, color: "var(--accent)" });
+          set(v);
+        } catch (e) { App.toast(App.errMsg(e), "err"); }
       };
       q.addEventListener("input", () => { hi = 0; draw(); });
       q.addEventListener("keydown", (e) => {
@@ -419,7 +427,7 @@
       if (!pop) { pop = h("div.mention-pop"); wrap.appendChild(pop); }
       App.clear(pop);
       items.forEach((x, i) => pop.appendChild(h("button.combo-opt" + (i === hi ? ".hi" : ""), { type: "button", onmousedown: (e) => { e.preventDefault(); insert(x.report_no); } },
-        h("span.type-dot", { style: { "--c": x.type_color } }), h("b.ltr", x.report_no), h("span.grow.small.muted.ellipsis", [x.element, x.project_name, x.test_date].filter(Boolean).join(" · ")), App.resultBadge(x.result))));
+        h("span.type-dot", { style: { "--c": x.type_color } }), h("b.ltr", x.report_no), h("span.grow.small.muted.ellipsis", [x.element, x.project_name, x.test_date ? App.fmtDate(x.test_date) : ""].filter(Boolean).join(" · ")), App.resultBadge(x.result))));
     };
     const check = App.debounce(async () => {
       const pos = ta.selectionStart, v = ta.value.slice(0, pos);
@@ -482,7 +490,7 @@
 
   /** دیاریکردنی ماوەی کات بە خێرایی */
   C.datePresets = function (onPick) {
-    const d = (off) => { const x = new Date(); x.setDate(x.getDate() - off); return x.toISOString().slice(0, 10); };
+    const d = (off) => { const x = new Date(); x.setDate(x.getDate() - off); return App.localStamp(x).slice(0, 10); };
     const y = new Date().getFullYear(), m = String(new Date().getMonth() + 1).padStart(2, "0");
     const presets = [
       ["date.today", App.today(), App.today()], ["date.7d", d(6), App.today()], ["date.30d", d(29), App.today()],

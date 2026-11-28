@@ -29,7 +29,7 @@
       body: h("div.form-grid",
         h("div.field.w-half", h("label.lbl", t("report.project")), C.projectPicker(d.project_id, (v) => { d.project_id = v; d.part_id = null; App.clear(partBox).appendChild(C.partPicker(v, null, (x) => (d.part_id = x))); })),
         h("div.field.w-half", h("label.lbl", t("report.part")), partBox),
-        App.field(t("pours.pour_date"), inp("pour_date", { type: "date" }), { cls: "w-third", req: true, hint: t("pours.pour_date_hint", { a: App.state.critValues.POUR_CUBE_DUE_DAYS, b: App.state.critValues.POUR_REMIND_DAYS }) }),
+        App.field(t("pours.pour_date"), App.dateInput(d.pour_date || "", (v) => (d.pour_date = v)), { cls: "w-third", req: true, hint: t("pours.pour_date_hint", { a: App.state.critValues.POUR_CUBE_DUE_DAYS, b: App.state.critValues.POUR_REMIND_DAYS }) }),
         App.field(t("report.element"), inp("element", { list: "pour-elements", placeholder: "Foundation / Slab / Column…" }), { cls: "w-third" }),
         App.field(t("report.location"), inp("location", { placeholder: "T2, Block A, 3rd floor…" }), { cls: "w-third" }),
         App.field(t("pours.spec"), h("div.input-group", inp("spec_strength", { inputmode: "decimal", class: "num" }), h("span.addon", "MPa")), { cls: "w-third" }),
@@ -74,7 +74,7 @@
           h("th", t("pours.spec")), h("th", t("pours.age")), h("th", t("report.status")), h("th", t("pours.next")), h("th", t("pours.results")))),
         h("tbody", d.items.map((c) => h("tr.clickable", { onclick: () => App.go("#/pours/" + c.id), style: c.alert === "overdue" ? { background: "color-mix(in srgb, var(--bad-soft) 55%, transparent)" } : null },
           h("td", h("b.ltr", c.case_no)),
-          h("td.num", c.pour_date),
+          h("td.num", App.fmtDate(c.pour_date)),
           h("td.small", c.project_name || "—", c.part_name ? h("div.faint", c.part_name) : null),
           h("td.small", [c.element, c.location].filter(Boolean).join(" · ") || "—"),
           h("td.num", c.spec_strength != null ? c.spec_strength + " MPa" : "—"),
@@ -110,8 +110,8 @@
     const st = (res, idx) => res === "pass" ? "done" : res === "fail" ? "bad" : stepIdx === idx ? "current" : "todo";
     const resLabel = (res, n) => t("result." + res) + (res === "fail" && n > 1 ? " ×" + n : "");
     const steps = [
-      ["pours.step_pour", c.pour_date, "done"],
-      ["pours.step_cube", c.cube_result ? resLabel(c.cube_result, c.cube_fail_count) : t("pours.due") + " " + c.due_date, st(c.cube_result, 1)],
+      ["pours.step_pour", App.fmtDate(c.pour_date), "done"],
+      ["pours.step_cube", c.cube_result ? resLabel(c.cube_result, c.cube_fail_count) : t("pours.due") + " " + App.fmtDate(c.due_date), st(c.cube_result, 1)],
       ["pours.step_core", cubePassed && !c.core_result ? t("pours.not_needed") : c.core_result ? resLabel(c.core_result, c.core_fail_count) : "—", cubePassed && !c.core_result ? "skip" : st(c.core_result, 2)],
       ["pours.step_designer", !coreFailed && (cubePassed || corePassed) ? t("pours.not_needed") : c.designer_decision ? t("decision." + c.designer_decision) : "—", !coreFailed && (cubePassed || corePassed) ? "skip" : c.designer_decision ? "done" : stepIdx === 3 ? "current" : "todo"],
       ["pours.step_close", c.closed_at ? App.fmtDate(c.closed_at) : "—", c.closed_at ? "done" : stepIdx === 4 ? "current" : "todo"],
@@ -131,7 +131,7 @@
     const newReportBtn = (type, label) => type && App.can("reports.create") ? h("a.btn.primary", { href: `#/new/${type.id}?case=${c.id}` }, icon("plus"), label) : null;
     let action;
     if (c.stage === "awaiting_cube") {
-      action = [h("div", h("h3", t("next.awaiting_cube")), h("div.muted", c.alert === "overdue" ? h("span.spec-bad", t("pours.overdue_msg", { d: c.remind_date, n: c.days_overdue })) : t("pours.cube_due_msg", { d: c.due_date, n: Math.max(0, c.days_to_due) }))),
+      action = [h("div", h("h3", t("next.awaiting_cube")), h("div.muted", c.alert === "overdue" ? h("span.spec-bad", t("pours.overdue_msg", { d: App.fmtDate(c.remind_date), n: c.days_overdue })) : t("pours.cube_due_msg", { d: App.fmtDate(c.due_date), n: Math.max(0, c.days_to_due) }))),
         h("div.row.wrap", newReportBtn(cubeType, t("pours.enter_cube")), linkBtn(["CUBE"]))];
     } else if (c.stage === "awaiting_core") {
       action = [h("div", h("h3", t("next.awaiting_core")), h("div.muted", t("pours.core_msg"))), h("div.row.wrap", newReportBtn(coreType, t("pours.enter_core")), linkBtn(["CORE"]))];
@@ -158,7 +158,7 @@
         if (!items.length) return list.appendChild(App.empty("file-text", t("reports.none")));
         list.appendChild(h("table.tbl.compact", h("tbody", items.map((r) => h("tr.clickable", { onclick: async () => {
           await App.post(`/api/cases/${c.id}/link`, { report_id: r.id }); md.close(); App.toast(t("common.done")); App.updateCaseAlerts(); reload();
-        } }, h("td", h("b.ltr", r.report_no)), h("td.small", r.project_name || ""), h("td.num.small", r.test_date || ""), h("td", App.resultBadge(r.result)),
+        } }, h("td", h("b.ltr", r.report_no)), h("td.small", r.project_name || ""), h("td.num.small", r.test_date ? App.fmtDate(r.test_date) : ""), h("td", App.resultBadge(r.result)),
           h("td.small.muted", r.case_id ? t("pours.linked_other") : ""))))));
       });
     }
@@ -166,7 +166,7 @@
       const d = { name: c.designer_name || "", date: c.designer_date || App.today(), decision: c.designer_decision || "", opinion: c.designer_opinion || "" };
       const md = App.modal({ title: t("pours.record_designer"), size: "lg", body: h("div.form-grid",
         App.field(t("pours.designer_name"), h("input", { type: "text", value: d.name, oninput: (e) => (d.name = e.target.value) }), { cls: "w-half" }),
-        App.field(t("pours.designer_date"), h("input", { type: "date", value: d.date, oninput: (e) => (d.date = e.target.value) }), { cls: "w-half" }),
+        App.field(t("pours.designer_date"), App.dateInput(d.date || "", (v) => (d.date = v)), { cls: "w-half" }),
         h("div.field.w-full", h("label.lbl", t("pours.decision"), h("span.req", "*")), h("div.stack.gap-sm", ["accepted", "accepted_conditions", "strengthening", "demolish", "further_tests"].map((k) =>
           h("label.check", h("input", { type: "radio", name: "dec", checked: d.decision === k, onchange: () => (d.decision = k) }), t("decision." + k))))),
         App.field(t("pours.opinion"), h("textarea", { rows: 4, value: d.opinion, oninput: (e) => (d.opinion = e.target.value) }), { cls: "w-full", hint: t("pours.opinion_hint") })),
@@ -187,7 +187,7 @@
     const info = (k, v) => h("div.info-item", h("div.k", k), h("div.v", v == null || v === "" ? h("span.faint", "—") : v));
     const reportsCard = h("div.card", h("div.card-head", h("h3", icon("file-text", "sm"), t("pours.linked_reports"), h("span.badge.outline", c.reports.length))),
       c.reports.length ? h("div.table-wrap", h("table.tbl", h("tbody", c.reports.map((r) => h("tr.clickable", { onclick: (e) => !e.target.closest("button") && App.go("#/reports/" + r.id) },
-        h("td", h("b.ltr", r.report_no)), h("td", App.typeLabel(r)), h("td.num.small", r.test_date || "—"), h("td", App.resultBadge(r.result)), h("td", App.statusBadge(r.status)),
+        h("td", h("b.ltr", r.report_no)), h("td", App.typeLabel(r)), h("td.num.small", App.fmtDate(r.test_date)), h("td", App.resultBadge(r.result)), h("td", App.statusBadge(r.status)),
         h("td.actions-cell", manage ? h("button.btn.sm.ghost", { title: t("pours.unlink"), onclick: async () => {
           if (!(await App.confirm({ message: t("pours.unlink_confirm", { no: r.report_no }) }))) return;
           await App.post(`/api/cases/${c.id}/link`, { report_id: r.id, unlink: true }); reload();
@@ -195,7 +195,7 @@
         : h("div.card-body.faint.small", t("pours.no_reports")));
 
     const designerCard = c.designer_decision ? h("div.card", h("div.card-head", h("h3", icon("user", "sm"), t("pours.step_designer")), manage && !c.closed_at ? h("div.actions", h("button.btn.sm", { onclick: designerModal }, icon("pencil", "sm"), t("common.edit"))) : null),
-      h("div.card-body.stack", h("div.info-grid", info(t("pours.designer_name"), c.designer_name), info(t("pours.designer_date"), c.designer_date), info(t("pours.decision"), h("b", t("decision." + c.designer_decision)))),
+      h("div.card-body.stack", h("div.info-grid", info(t("pours.designer_name"), c.designer_name), info(t("pours.designer_date"), c.designer_date ? App.fmtDate(c.designer_date) : null), info(t("pours.decision"), h("b", t("decision." + c.designer_decision)))),
         c.designer_opinion ? h("div", { style: { whiteSpace: "pre-wrap" } }, c.designer_opinion) : null)) : null;
 
     const filesCard = h("div.card", h("div.card-head", h("h3", icon("paperclip", "sm"), t("pours.files"), h("span.badge.outline", c.files.length))),
@@ -229,8 +229,8 @@
       h("div.grid", { style: { gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr)", marginTop: "16px" } },
         h("div.stack", { style: { gap: "16px" } }, reportsCard, designerCard, filesCard, timeline),
         h("div.card", h("div.card-head", h("h3", icon("info", "sm"), t("form.basic_info"))), h("div.card-body", h("div.stack",
-          info(t("pours.pour_date"), h("span.num", c.pour_date)), info(t("pours.age"), t("pours.n_days", { n: c.age_days })),
-          info(t("pours.due"), h("span.num", c.due_date)), info(t("pours.remind"), h("span.num", c.remind_date)),
+          info(t("pours.pour_date"), h("span.num", App.fmtDate(c.pour_date))), info(t("pours.age"), t("pours.n_days", { n: c.age_days })),
+          info(t("pours.due"), h("span.num", App.fmtDate(c.due_date))), info(t("pours.remind"), h("span.num", App.fmtDate(c.remind_date))),
           info(t("report.project"), c.project_name), info(t("report.part"), c.part_name), info(t("report.element"), c.element), info(t("report.location"), c.location),
           info(t("pours.spec"), c.spec_strength != null ? c.spec_strength + " MPa" : null), info(t("pours.volume"), c.volume != null ? c.volume + " m³" : null),
           info(t("report.supplier"), c.supplier), info(t("pours.cube_id"), c.cube_id),

@@ -40,9 +40,9 @@
         const table = h("table.tbl.compact", h("thead", h("tr", h("th.w-check", h("input", { type: "checkbox", checked: true, onchange: (e) => { recs.forEach((_, i) => (e.target.checked ? selected.add(i) : selected.delete(i))); table.querySelectorAll("tbody input").forEach((c) => (c.checked = e.target.checked)); } })), h("th", "#"),
           basicsKeys.map((k) => h("th", t("report." + k))), h("th", t("report.project")), usedKeys.map((f) => h("th", App.lbl(f) + (f.unit ? " (" + f.unit + ")" : ""))))),
           h("tbody", recs.map((r, i) => h("tr", h("td", h("input", { type: "checkbox", checked: true, onchange: (e) => (e.target.checked ? selected.add(i) : selected.delete(i)) })), h("td.faint", i + 1),
-            basicsKeys.map((k) => h("td.small", r.basics[k] || "")),
+            basicsKeys.map((k) => h("td.small", k.endsWith("_date") && r.basics[k] ? App.fmtDate(r.basics[k]) : r.basics[k] || "")),
             h("td.small", r.basics.project_id ? (App.state.projects.find((p) => p.id === r.basics.project_id) || {}).name : r.basics.project_name_unmatched ? h("span.spec-bad", r.basics.project_name_unmatched + " ?") : "—"),
-            usedKeys.map((f) => h("td.num.small", r.values[f.key] == null ? "" : String(r.values[f.key])))))));
+            usedKeys.map((f) => h("td.num.small", r.values[f.key] == null ? "" : f.type === "date" ? App.fmtDate(r.values[f.key]) : String(r.values[f.key])))))));
         const resultBox = h("div");
         const btn = h("button.btn.primary.lg", { onclick: async () => {
           const chosen = recs.filter((_, i) => selected.has(i));
