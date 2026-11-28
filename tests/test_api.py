@@ -626,3 +626,32 @@ def test_lookups_element_defaults_and_mentions(client):
     assert [x["report_no"] for x in full_b["mentions"]] == [a["report_no"]]
     full_a = client.get(f"/api/reports/{a['id']}").json["item"]
     assert [x["id"] for x in full_a["mentioned_by"]] == [b["id"]]
+
+
+def test_lookup_management_keeps_old_reports(client):
+    t = cube_type(client)
+    rep = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01", "lab_name": "Slemani Lab",
+                                        "supervisor_engineer": "Eng. Old"}).json["item"]
+    assert rep["lab_name"] == "Slemani Lab"
+    L = client.get("/api/lookups").json["lists"]
+    assert any(x["value"] == "Eng. Old" and x["reports_count"] == 1 for x in L["supervisor_engineer"])
+    # ناچالاککردن ← لە لیستی هەڵبژاردن دەرناچێت، ڕاپۆرت وەک خۆی
+    put(client, "/api/lookups/status", {"kind": "supervisor_engineer", "value": "Eng. Old", "action": "deactivate"})
+    assert "Eng. Old" not in client.get("/api/reports/suggestions").json["supervisor_engineer"]
+    assert client.get(f"/api/reports/{rep['id']}").json["item"]["supervisor_engineer"] == "Eng. Old"
+    # سڕینەوە و گەڕاندنەوە
+    put(client, "/api/lookups/status", {"kind": "lab_name", "value": "Slemani Lab", "action": "delete"})
+    assert "Slemani Lab" not in client.get("/api/reports/suggestions").json["lab_name"]
+    assert client.get(f"/api/reports/{rep['id']}").json["item"]["lab_name"] == "Slemani Lab"
+    put(client, "/api/lookups/status", {"kind": "lab_name", "value": "Slemani Lab", "action": "restore"})
+    assert "Slemani Lab" in client.get("/api/reports/suggestions").json["lab_name"]
+    # گۆڕینی ناو بەبێ دەستکاری ڕاپۆرت
+    post(client, "/api/lookups/rename", {"kind": "lab_name", "value": "Slemani Lab", "new_value": "Sulaymaniyah Lab"})
+    s = client.get("/api/reports/suggestions").json["lab_name"]
+    assert "Sulaymaniyah Lab" in s and "Slemani Lab" not in s
+    assert client.get(f"/api/reports/{rep['id']}").json["item"]["lab_name"] == "Slemani Lab"
+    # گۆڕینی ناو لە ڕاپۆرتەکانیشدا
+    r = post(client, "/api/lookups/rename", {"kind": "lab_name", "value": "Slemani Lab", "new_value": "Sulaymaniyah Lab", "apply_to_reports": True})
+    assert r.json["reports_changed"] == 1
+    assert client.get(f"/api/reports/{rep['id']}").json["item"]["lab_name"] == "Sulaymaniyah Lab"
+    assert client.get("/api/reports?q=Sulaymaniyah").json["total"] == 1

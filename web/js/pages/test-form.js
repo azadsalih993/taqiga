@@ -81,6 +81,7 @@
       HEAD_KEYS.forEach((k) => { if (p[k] && (!onlyEmpty || !rep[k])) rep[k] = p[k]; });
     };
     if (!existing && rep.project_id) applyProjectDefaults(rep.project_id, true);
+    if (!existing && !rep.lab_name) { try { rep.lab_name = localStorage.getItem("lab.lastLabName") || ""; } catch (e) {} }
     let suggLoaded = false;
     const loadSugg = async (rebuild) => {
       try { sugg = await App.get("/api/reports/suggestions", { project_id: rep.project_id || "" }); } catch (e) { sugg = {}; }
@@ -126,7 +127,8 @@
           applyProjectDefaults(v, false); loadSugg(true);
         }), h("div.hint", t("form.project_hint"))),
       h("div.field.w-half", h("label.lbl", t("report.part")), partBox, h("div.hint", t("form.part_hint"))),
-      App.field(t("report.element"), pick("element", t("form.element_pick"), onElement), { cls: "w-full", hint: t("form.element_hint") }),
+      App.field(t("report.element"), pick("element", t("form.element_pick"), onElement), { cls: "w-half", hint: t("form.element_hint") }),
+      App.field(t("report.lab_name"), pick("lab_name", t("form.lab_pick"), (v) => { try { localStorage.setItem("lab.lastLabName", v || ""); } catch (e) {} }), { cls: "w-half", hint: t("form.lab_hint") }),
       h("div.form-sep", icon("users", "sm"), t("form.supervision")),
       App.field(t("report.supervisor_company"), pick("supervisor_company"), { cls: "w-half" }),
       App.field(t("report.design_office"), pick("design_office"), { cls: "w-half" }),
@@ -148,6 +150,7 @@
       const item = (k, v) => v ? h("div.hs", h("span.k", k), h("span.v", v)) : null;
       return h("div.head-summary",
         item(t("report.project"), p ? p.name : t("report.no_project")), item(t("report.part"), partName()), item(t("report.element"), rep.element),
+        item(t("report.lab_name"), rep.lab_name),
         item(t("report.supervisor_company"), rep.supervisor_company), item(t("report.design_office"), rep.design_office),
         item(t("report.supervisor_engineer"), rep.supervisor_engineer), item(t("report.office_engineer"), rep.office_engineer),
         item(t("report.test_date"), rep.test_date), item(t("report.report_no"), rep.report_no || (existing && existing.report_no)));
@@ -218,7 +221,7 @@
     }
     function applyRecord(rec) {
       const b = rec.basics || {};
-      for (const k of ["report_no", "title", "test_date", "sample_date", "sample_no", "location", "element", "supplier", "technician", "notes", "project_id", "part_id", "supervisor_company", "design_office", "supervisor_engineer", "office_engineer"]) {
+      for (const k of ["report_no", "title", "test_date", "sample_date", "sample_no", "location", "element", "supplier", "technician", "notes", "project_id", "part_id", "supervisor_company", "design_office", "supervisor_engineer", "office_engineer", "lab_name"]) {
         if (b[k] != null && b[k] !== "") rep[k] = b[k];
       }
       Object.assign(rep.data, rec.values || {});

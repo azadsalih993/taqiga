@@ -27,8 +27,8 @@ bp = Blueprint("reports", __name__, url_prefix="/api")
 STATUSES = ("draft", "final", "archived")
 RESULTS = ("pass", "fail", "pending", "na")
 BASIC_COLS = ("title", "test_date", "sample_date", "sample_no", "location", "element", "supplier", "technician", "notes",
-              "part_id", "supervisor_company", "design_office", "supervisor_engineer", "office_engineer")
-HEADER_TEXT_COLS = ("element", "supervisor_company", "design_office", "supervisor_engineer", "office_engineer")
+              "part_id", "supervisor_company", "design_office", "supervisor_engineer", "office_engineer", "lab_name")
+HEADER_TEXT_COLS = ("lab_name", "element", "supervisor_company", "design_office", "supervisor_engineer", "office_engineer")
 SORTABLE = {"report_no": "r.report_no", "test_date": "r.test_date", "created_at": "r.created_at",
             "updated_at": "r.updated_at", "type": "t.code", "project": "p.name", "result": "r.result", "status": "r.status"}
 
@@ -343,11 +343,11 @@ def _filters(a):
             where.append("""(r.report_no LIKE ? OR r.title LIKE ? OR r.sample_no LIKE ? OR r.location LIKE ? OR r.element LIKE ?
                              OR r.supplier LIKE ? OR r.technician LIKE ? OR r.notes LIKE ? OR r.data LIKE ? OR p.name LIKE ?
                              OR r.supervisor_company LIKE ? OR r.design_office LIKE ? OR r.supervisor_engineer LIKE ?
-                             OR r.office_engineer LIKE ? OR EXISTS (SELECT 1 FROM project_parts y WHERE y.id=r.part_id AND y.name LIKE ?)
+                             OR r.office_engineer LIKE ? OR r.lab_name LIKE ? OR EXISTS (SELECT 1 FROM project_parts y WHERE y.id=r.part_id AND y.name LIKE ?)
                              OR t.name_ku LIKE ? OR t.name_en LIKE ? OR t.name_ar LIKE ? OR t.code LIKE ?
                              OR EXISTS (SELECT 1 FROM attachments x WHERE x.report_id=r.id AND x.deleted_at IS NULL
                                         AND (x.original_name LIKE ? OR x.caption LIKE ?)))""")
-            params += [like] * 21
+            params += [like] * 22
     # فلتەر بەپێی بەهای خانەیەکی دیاریکراو: field=key, fop=gt|lt|eq|contains, fval=...
     fk = a.get("field")
     if fk and re.match(r"^[a-z_][a-z0-9_]*$", fk) and a.get("fval") not in (None, ""):
@@ -478,12 +478,19 @@ def set_status(rid):
 
 
 LOOKUP_KINDS = HEADER_TEXT_COLS + ("location", "supplier", "technician")
+PROJECT_LOOKUP_COLS = ("supervisor_company", "design_office", "supervisor_engineer", "office_engineer")
+
+
+def _hidden(kind):
+    """ئەو بەهایانەی ناچالاک یان سڕاونەتەوە — لە لیستی هەڵبژاردن دەرناکەون
+    (بەڵام لە ڕاپۆرتە کۆنەکاندا وەک خۆیان دەمێننەوە)."""
+    return {r["value"] for r in rows("SELECT value FROM lookup_values WHERE kind=? AND (active=0 OR deleted_at IS NOT NULL)", (kind,))}
 
 
 @bp.get("/reports/suggestions")
 @require("reports.view", "reports.create")
 def suggestions():
-    """بەهاکانی لیستی هەڵبژاردن (بڕگە، کۆمپانیا، نووسینگە، ئەندازیار...).
+    """بەهاکانی لیستی هەڵبژاردن (تاقیگە، بڕگە، کۆمپانیا، نووسینگە، ئەندازیار...).
     سەرچاوە: ڕاپۆرتەکانی پێشوو + پڕۆژەکان + ئەوانەی ڕاستەوخۆ زیادکراون. هی هەمان پڕۆژە لە پێشەوەن."""
     pid = to_int(request.args.get("project_id"))
     out = {}
@@ -493,29 +500,121 @@ def suggestions():
                         ORDER BY mine DESC, n DESC LIMIT 200""", (pid or 0,))
         mine = [v["v"] for v in vals if v["mine"]]
         rest = [v["v"] for v in vals if not v["mine"]]
-        extra = [x["value"] for x in rows("SELECT value, project_id FROM lookup_values WHERE kind=? ORDER BY (project_id=?) DESC, value",
-                                          (c, pid or 0))]
-        if c in ("supervisor_company", "design_office", "supervisor_engineer", "office_engineer"):
+        extra = [x["value"] for x in rows("""SELECT value FROM lookup_values WHERE kind=? AND active=1 AND deleted_at IS NULL
+                                             ORDER BY (project_id=?) DESC, value""", (c, pid or 0))]
+        if c in PROJECT_LOOKUP_COLS:
             extra += [p["v"] for p in rows(f"SELECT DISTINCT TRIM({c}) v FROM projects WHERE deleted_at IS NULL AND TRIM(COALESCE({c}, '')) != ''")]
+        hidden = _hidden(c)
         seen = []
         for v in mine + extra + rest:
-            if v not in seen:
+            if v not in seen and v not in hidden:
                 seen.append(v)
         out[c] = seen
     return jsonify(out)
 
 
+def _upsert_lookup(kind, value, **cols):
+    execute("INSERT OR IGNORE INTO lookup_values(kind, value, project_id, created_at) VALUES(?,?,?,?)",
+            (kind, value, cols.pop("project_id", None), now()))
+    if cols:
+        sets = ", ".join(f"{k}=?" for k in cols)
+        execute(f"UPDATE lookup_values SET {sets}, updated_at=? WHERE kind=? AND value=?", tuple(cols.values()) + (now(), kind, value))
+
+
 @bp.post("/reports/suggestions")
 @require("reports.create", "reports.edit")
 def add_suggestion():
-    """زیادکردنی بەهایەکی نوێ بۆ لیست ڕاستەوخۆ لە ناو فۆرمی ڕاپۆرت."""
+    """زیادکردنی بەهایەکی نوێ بۆ لیست ڕاستەوخۆ لە ناو فۆرمی ڕاپۆرت (ئەگەر سڕابووەوە، دەگەڕێتەوە)."""
+    d = body()
+    kind, value = d.get("kind"), (d.get("value") or "").strip()[:200]
+    if kind not in LOOKUP_KINDS or not value:
+        return jsonify(error="validation"), 400
+    _upsert_lookup(kind, value, project_id=to_int(d.get("project_id")), active=1, deleted_at=None)
+    return jsonify(ok=True, value=value)
+
+
+# ------------------------------------------------------------------ بەڕێوەبردنی لیستەکان
+@bp.get("/lookups")
+@require("tags.manage")
+def list_lookups():
+    """هەموو بەهاکانی هەر لیستێک لەگەڵ ژمارەی بەکارهێنان و دۆخ."""
+    out = {}
+    for c in LOOKUP_KINDS:
+        items = {}
+        for r in rows(f"""SELECT TRIM({c}) v, COUNT(*) n, MAX(test_date) last FROM reports
+                          WHERE deleted_at IS NULL AND TRIM(COALESCE({c}, '')) != '' GROUP BY TRIM({c})"""):
+            items[r["v"]] = {"value": r["v"], "reports_count": r["n"], "last_used": r["last"], "active": 1, "deleted": False, "projects_count": 0}
+        if c in PROJECT_LOOKUP_COLS:
+            for r in rows(f"SELECT TRIM({c}) v, COUNT(*) n FROM projects WHERE deleted_at IS NULL AND TRIM(COALESCE({c}, '')) != '' GROUP BY TRIM({c})"):
+                items.setdefault(r["v"], {"value": r["v"], "reports_count": 0, "last_used": None, "active": 1, "deleted": False})["projects_count"] = r["n"]
+        for r in rows("SELECT value, active, deleted_at FROM lookup_values WHERE kind=?", (c,)):
+            it = items.setdefault(r["value"], {"value": r["value"], "reports_count": 0, "last_used": None, "projects_count": 0})
+            it["active"] = r["active"]
+            it["deleted"] = bool(r["deleted_at"])
+        out[c] = sorted(items.values(), key=lambda x: (x["deleted"], not x["active"], x["value"].lower()))
+    return jsonify(lists=out, kinds=list(LOOKUP_KINDS))
+
+
+def _lookup_args():
     d = body()
     kind, value = d.get("kind"), (d.get("value") or "").strip()
     if kind not in LOOKUP_KINDS or not value:
+        return None, None, d
+    return kind, value, d
+
+
+@bp.post("/lookups")
+@require("tags.manage")
+def add_lookup():
+    kind, value, d = _lookup_args()
+    if not kind:
         return jsonify(error="validation"), 400
-    execute("INSERT OR IGNORE INTO lookup_values(kind, value, project_id, created_at) VALUES(?,?,?,?)",
-            (kind, value[:200], to_int(d.get("project_id")), now()))
-    return jsonify(ok=True, value=value[:200])
+    _upsert_lookup(kind, value[:200], active=1, deleted_at=None)
+    audit("create", "lookup", None, {"kind": kind, "value": value})
+    return jsonify(ok=True)
+
+
+@bp.put("/lookups/status")
+@require("tags.manage")
+def lookup_status():
+    """چالاک / ناچالاک / سڕینەوە / گەڕاندنەوە. ڕاپۆرتە کۆنەکان هەرگیز ناگۆڕدرێن."""
+    kind, value, d = _lookup_args()
+    if not kind:
+        return jsonify(error="validation"), 400
+    action = d.get("action")
+    if action == "deactivate":
+        _upsert_lookup(kind, value, active=0)
+    elif action == "activate" or action == "restore":
+        _upsert_lookup(kind, value, active=1, deleted_at=None)
+    elif action == "delete":
+        _upsert_lookup(kind, value, active=0, deleted_at=now())
+    else:
+        return jsonify(error="validation"), 400
+    audit(action, "lookup", None, {"kind": kind, "value": value})
+    return jsonify(ok=True)
+
+
+@bp.post("/lookups/rename")
+@require("tags.manage")
+def rename_lookup():
+    """ڕاستکردنەوەی ناو. apply_to_reports=true ← لە ڕاپۆرت و پڕۆژەکانیشدا دەگۆڕدرێت؛
+    ئەگەرنا ڕاپۆرتە کۆنەکان ناوە کۆنەکە دەپارێزن و ناوە کۆنەکە لە لیست لادەبرێت."""
+    kind, value, d = _lookup_args()
+    new = (d.get("new_value") or "").strip()[:200]
+    if not kind or not new:
+        return jsonify(error="validation"), 400
+    changed = 0
+    if d.get("apply_to_reports"):
+        with transaction() as con:
+            changed = con.execute(f"UPDATE reports SET {kind}=?, updated_at=? WHERE TRIM({kind})=?", (new, now(), value)).rowcount
+            if kind in PROJECT_LOOKUP_COLS:
+                con.execute(f"UPDATE projects SET {kind}=? WHERE TRIM({kind})=?", (new, value))
+            con.execute("DELETE FROM lookup_values WHERE kind=? AND value=?", (kind, value))
+    else:
+        _upsert_lookup(kind, value, active=0, deleted_at=now())
+    _upsert_lookup(kind, new, active=1, deleted_at=None)
+    audit("rename", "lookup", None, {"kind": kind, "from": value, "to": new, "reports_changed": changed})
+    return jsonify(ok=True, reports_changed=changed)
 
 
 @bp.get("/reports/element-defaults")
@@ -535,6 +634,8 @@ def element_defaults():
         r = row(base + " AND project_id=? AND part_id=? ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 1", (el, pid, part))
     if not r and pid:
         r = row(base + " AND project_id=? ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 1", (el, pid))
+    if r:
+        r = {k: (v if v not in _hidden(k) else None) for k, v in r.items()}
     if r and not any(r.values()):
         r = None
     return jsonify(item=r)
@@ -888,13 +989,13 @@ def _tname(o, lang, prefix="name"):
 
 
 HEAD = {
-    "en": ["Report No", "Test Type", "Project", "Tower / Section", "Supervising Company", "Engineering Office",
+    "en": ["Report No", "Test Type", "Laboratory", "Project", "Tower / Section", "Supervising Company", "Engineering Office",
            "Supervising Engineer", "Office Engineer", "Title", "Test Date", "Sample Date", "Sample No", "Location", "Element", "Supplier",
            "Technician", "Status", "Result", "Tags", "Notes", "Created By", "Created At", "Updated At", "Attachments"],
-    "ku": ["ژمارەی ڕاپۆرت", "جۆری فەحس", "پڕۆژە", "تاوەر / بەش", "کۆمپانیای سەرپەرشتیار", "نووسینگەی ئەندازیاری",
+    "ku": ["ژمارەی ڕاپۆرت", "جۆری فەحس", "تاقیگە", "پڕۆژە", "تاوەر / بەش", "کۆمپانیای سەرپەرشتیار", "نووسینگەی ئەندازیاری",
            "ئەندازیاری سەرپەرشتیار", "ئەندازیاری نووسینگە", "ناونیشان", "بەرواری فەحس", "بەرواری نموونە", "ژمارەی نموونە", "شوێن", "بڕگەی کۆنکرێتی / ئەندام",
            "دابینکەر", "تەکنیکار", "دۆخ", "ئەنجام", "تاگەکان", "تێبینی", "دروستکەر", "کاتی دروستکردن", "کاتی نوێکردنەوە", "هاوپێچ"],
-    "ar": ["رقم التقرير", "نوع الفحص", "المشروع", "البرج / القسم", "الشركة المشرفة", "المكتب الهندسي",
+    "ar": ["رقم التقرير", "نوع الفحص", "المختبر", "المشروع", "البرج / القسم", "الشركة المشرفة", "المكتب الهندسي",
            "المهندس المشرف", "مهندس المكتب", "العنوان", "تاريخ الفحص", "تاريخ النموذج", "رقم النموذج", "الموقع", "العنصر", "المورد",
            "الفني", "الحالة", "النتيجة", "الوسوم", "ملاحظات", "أنشئ بواسطة", "تاريخ الإنشاء", "تاريخ التحديث", "المرفقات"],
 }
@@ -935,7 +1036,7 @@ def build_workbook(reports, lang):
     ws.title = {"ku": "ڕاپۆرتەکان", "ar": "التقارير"}.get(lang, "Reports")
     ws.append(HEAD.get(lang, HEAD["en"]))
     for r in reports:
-        ws.append([r["report_no"], _tname(r, lang, "type_name"), r.get("project_name"), r.get("part_name"),
+        ws.append([r["report_no"], _tname(r, lang, "type_name"), r.get("lab_name"), r.get("project_name"), r.get("part_name"),
                    r.get("supervisor_company"), r.get("design_office"), r.get("supervisor_engineer"), r.get("office_engineer"), r.get("title"), r.get("test_date"),
                    r.get("sample_date"), r.get("sample_no"), r.get("location"), r.get("element"), r.get("supplier"), r.get("technician"),
                    w.get(r["status"], r["status"]), w.get(r["result"], r["result"]),
@@ -963,8 +1064,8 @@ def build_workbook(reports, lang):
             name = name[:25] + "_" + str(len(used_names))
         used_names.add(name)
         s = wb.create_sheet(name)
-        s.append([HEAD.get(lang, HEAD["en"])[0], HEAD.get(lang, HEAD["en"])[9], HEAD.get(lang, HEAD["en"])[2],
-                  HEAD.get(lang, HEAD["en"])[17]] + [_label(f, lang) + (f" ({f['unit']})" if f.get("unit") else "") for f in simple])
+        s.append([HEAD.get(lang, HEAD["en"])[0], HEAD.get(lang, HEAD["en"])[10], HEAD.get(lang, HEAD["en"])[3],
+                  HEAD.get(lang, HEAD["en"])[18]] + [_label(f, lang) + (f" ({f['unit']})" if f.get("unit") else "") for f in simple])
         for r in reps:
             s.append([r["report_no"], r.get("test_date"), r.get("project_name"), w.get(r["result"], r["result"])] +
                      [_val(r["data"].get(f["key"])) for f in simple])

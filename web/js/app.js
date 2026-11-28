@@ -19,6 +19,7 @@
     ["#/projects", "building-2", "nav.projects", "projects.view", "catalog"],
     ["#/test-types", "flask-conical", "nav.test_types", "testtypes.manage", "catalog"],
     ["#/tags", "tags", "nav.tags", "tags.manage", "catalog"],
+    ["#/lists", "list-checks", "nav.lists", "tags.manage", "catalog"],
     ["#/criteria", "shield-check", "nav.criteria", ["criteria.manage", "testtypes.manage"], "catalog"],
     ["#/backup", "database-backup", "nav.backup", ["backup.create", "backup.restore"], "system"],
     ["#/users", "users", "nav.users", "users.manage", "system"],

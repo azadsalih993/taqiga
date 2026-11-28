@@ -522,3 +522,4 @@ a.mention:hover { text-decoration: underline; }
 .mention-pop { position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 70; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-lg); padding: 5px; display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; }
 .mention-pop .combo-opt b { flex: none; }
 .ref-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tabs.wrap { flex-wrap: wrap; overflow-x: visible; }

@@ -279,7 +279,14 @@ MIGRATIONS = [
         UNIQUE(kind, value)
     );
     """,
-    # ---- v5 (نموونە بۆ داهاتوو) ----
+    # ---- v5: چالاک/ناچالاک/سڕینەوەی بەهاکانی لیست + ناوی تاقیگە ----
+    """
+    ALTER TABLE lookup_values ADD COLUMN active INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE lookup_values ADD COLUMN deleted_at TEXT;
+    ALTER TABLE lookup_values ADD COLUMN updated_at TEXT;
+    ALTER TABLE reports ADD COLUMN lab_name TEXT;
+    """,
+    # ---- v6 (نموونە بۆ داهاتوو) ----
     # "ALTER TABLE reports ADD COLUMN weather TEXT;",
 ]
 

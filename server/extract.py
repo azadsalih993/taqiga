@@ -37,6 +37,7 @@ BASIC_FIELDS = {
     "supervisor_company": ["supervising company", "supervision company", "کۆمپانیای سەرپەرشتیار", "الشركة المشرفة"],
     "design_office": ["engineering office", "consultant", "design office", "نووسینگەی ئەندازیاری", "المكتب الهندسي", "الاستشاري"],
     "supervisor_engineer": ["supervising engineer", "supervisor engineer", "site engineer", "ئەندازیاری سەرپەرشتیار", "المهندس المشرف"],
+    "lab_name": ["laboratory", "laboratory name", "lab name", "testing laboratory", "ناوی تاقیگە", "تاقیگە", "المختبر", "اسم المختبر"],
     "office_engineer": ["office engineer", "ئەندازیاری نووسینگە", "مهندس المكتب"],
 }
 
