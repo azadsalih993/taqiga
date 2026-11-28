@@ -28,6 +28,7 @@ DEFAULT_SETTINGS = {
     "accent": "#2563eb",
     "auto_result": True,
     "lock_final_reports": True,
+    "auto_case_on_fail": True,
     "max_upload_mb": 200,
     "page_size": 25,
     "backup_auto_enabled": True,

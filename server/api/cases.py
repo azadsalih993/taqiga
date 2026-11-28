@@ -152,6 +152,45 @@ def _base():
               LEFT JOIN projects p ON p.id=c.project_id LEFT JOIN project_parts pp ON pp.id=c.part_id WHERE c.deleted_at IS NULL"""
 
 
+def auto_case_for_failed(con, type_code, data, info, report_id, report_no):
+    """
+    ڕاپۆرتێکی دەرنەچوو کە بە هیچ کەیسێکەوە نەبەستراوە ← خۆکار کەیسێک لە «هەڵواسراوەکان» دروست دەکرێت:
+      موکەعەبی دەرنەچوو (نەک کیوبی زوو) ← داوای کۆر
+      کۆری دەرنەچوو ← داوای بڕیاری کۆتایی دیزاینەر
+    info: test_date, project_id, part_id, element, location, supplier
+    """
+    if not get_setting("auto_case_on_fail", True):
+        return None
+    code = (type_code or "").split("~")[0].upper()
+    is_cube = code in _codes("case_cube_codes", ["CUBE"])
+    is_core = code in _codes("case_core_codes", ["CORE"])
+    if not (is_cube or is_core) or (is_cube and data.get("is_early") == 1):
+        return None
+    test_date = try_parse_date(info.get("test_date")) or date.today().isoformat()
+    pour = try_parse_date(data.get("casting_date"))
+    if not pour and is_cube and isinstance(data.get("cube_age"), (int, float)):
+        pour = (date.fromisoformat(test_date) - timedelta(days=int(data["cube_age"]))).isoformat()
+    pour = pour or test_date
+    year = pour[:4]
+    seq = next_counter(con, f"case:{year}")
+    no = f"POUR-{year}-{seq:04d}"
+    while con.execute("SELECT 1 FROM cases WHERE case_no=?", (no,)).fetchone():
+        seq = next_counter(con, f"case:{year}")
+        no = f"POUR-{year}-{seq:04d}"
+    u = current_user()
+    spec = data.get("spec_strength") if isinstance(data.get("spec_strength"), (int, float)) else None
+    cid = con.execute("""INSERT INTO cases(case_no, project_id, pour_date, element, location, spec_strength, supplier, cube_id,
+                         notes, part_id, created_by, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                      (no, info.get("project_id"), pour, info.get("element") or data.get("structural_member"), info.get("location"),
+                       spec, info.get("supplier"), data.get("cube_id"),
+                       f"Auto: {report_no}", info.get("part_id") if info.get("project_id") else None,
+                       u["id"] if u else None, now(), now())).lastrowid
+    con.execute("UPDATE reports SET case_id=? WHERE id=?", (cid, report_id))
+    _event(con, cid, "auto_created", {"report_no": report_no, "request": "core" if is_cube else "designer"})
+    _event(con, cid, "report_linked", {"report_id": report_id, "report_no": report_no, "type": code})
+    return {"id": cid, "case_no": no, "request": "core" if is_cube else "designer"}
+
+
 def _event(con, cid, event, details=None):
     u = current_user()
     con.execute("INSERT INTO case_events(case_id, event, details, username, created_at) VALUES(?,?,?,?,?)",

@@ -109,6 +109,18 @@
       , h("div.card-body", histBox)) : null;
     const fmtV = (v) => (v == null || v === "" ? "∅" : typeof v === "object" ? "[…]" : String(v));
 
+    // ڕاپۆرتی دەرنەچوو: موکەعەب ← داوای کۆر ، کۆر ← داوای بڕیاری کۆتایی دیزاینەر (لە هەڵواسراوەکان)
+    const tcode = (r.type_code || "").split("~")[0].toUpperCase();
+    const isCube = tcode === "CUBE" && !(r.data && r.data.is_early === 1), isCore = tcode === "CORE";
+    const coreType = App.state.types.find((x) => x.code === "CORE" && x.active && !x.deleted_at);
+    const failAction = r.result === "fail" && (isCube || isCore) && !r.deleted_at ? h("div.alert.err", icon("alert-triangle"), h("div.stack.gap-sm",
+      h("b", { style: { fontSize: "15px" } }, t(isCube ? "failreq.cube_title" : "failreq.core_title")),
+      h("div", t(isCube ? "failreq.cube_msg" : "failreq.core_msg")),
+      r.case ? h("div.small", t("failreq.in_case") + " ", h("a.ltr", { href: "#/pours/" + r.case.id }, h("b", r.case.case_no))) : h("div.small", t("failreq.no_case")),
+      h("div.row.wrap.gap-sm",
+        isCube && r.case && coreType && App.can("reports.create") ? h("a.btn.primary.sm", { href: `#/new/${coreType.id}?case=${r.case.id}` }, icon("plus", "sm"), t("failreq.add_core")) : null,
+        r.case ? h("a.btn.sm", { href: "#/pours/" + r.case.id }, icon("hourglass", "sm"), t(isCube ? "failreq.open_case" : "failreq.designer")) : null))) : null;
+
     App.renderPage(r.report_no,
       App.pageHead(h("span.row", h("span.ltr", r.report_no), App.resultBadge(r.result), App.statusBadge(r.status)), null, actions, r.title || typeName),
       r.deleted_at ? h("div.alert.err.mb", icon("trash-2"), t("report.in_trash", { d: App.fmtDateTime(r.deleted_at) })) : null,
@@ -119,6 +131,7 @@
           h("div.card", h("div.card-head", h("h3", icon("info", "sm"), t("form.basic_info"))), h("div.card-body", basics)),
           r.data && r.data.steel_grade && !/grade\s*60/i.test(r.data.steel_grade) ? h("div.alert.warn", icon("alert-triangle"), t("form.grade_warn", { g: r.data.steel_grade })) : null,
           dataCard,
+          failAction,
           h("div.card", h("div.card-head", h("h3", icon("paperclip", "sm"), t("files.attachments"), h("span.badge.outline", atts.length))),
             h("div.card-body", atts.length ? filesBox : h("div.faint.small.mb", t("files.none")), upload)),
           histCard),

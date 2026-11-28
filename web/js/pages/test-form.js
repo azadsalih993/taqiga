@@ -340,6 +340,7 @@
         App.state.dirty = false;
         dropDraft();
         App.toast(t("form.saved", { no: saved.report_no }));
+        if (saved.auto_case) App.toast(t(saved.auto_case.request === "core" ? "failreq.toast_core" : "failreq.toast_designer", { no: saved.auto_case.case_no }), "warn");
         App.updateCaseAlerts && App.updateCaseAlerts();
         App.go(rep.case_id && !existing ? "#/pours/" + rep.case_id : "#/reports/" + saved.id);
       } catch (e) {

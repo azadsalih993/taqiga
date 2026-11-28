@@ -65,7 +65,8 @@
         h("div.field.w-full", h("div.stack",
           sw("report_seq_reset_yearly", t("settings.reset_yearly")),
           sw("auto_result", t("settings.auto_result")),
-          sw("lock_final_reports", t("settings.lock_final")))),
+          sw("lock_final_reports", t("settings.lock_final")),
+          sw("auto_case_on_fail", t("settings.auto_case")))),
         App.field(t("settings.page_size"), bind("page_size", { inputmode: "numeric", class: "num", dataset: { num: "1" } }), { cls: "w-third" }),
         App.field(t("settings.max_upload"), h("div.input-group", bind("max_upload_mb", { inputmode: "numeric", class: "num", dataset: { num: "1" } }), h("span.addon", "MB")), { cls: "w-third" })), saveBtn()));
     } else if (tab === "appearance") {

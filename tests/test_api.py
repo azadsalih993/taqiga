@@ -1047,3 +1047,35 @@ def test_import_parser_kurdish_digits():
     assert _coerce({"key": "x", "type": "number"}, "٢٫٥") == 2.5
     assert _coerce({"key": "lab_report_no", "type": "text"}, "١٣٢٤٦-٢٦") == "13246-26"
     assert _coerce({"key": "remarks", "type": "text"}, "نهۆمی ٣") == "نهۆمی ٣"   # دەقی ئاسایی دەستی لێنادرێت
+
+
+def test_failed_cube_auto_requests_core_and_failed_core_requests_designer(client):
+    cube, core = _type(client, "CUBE"), _type(client, "CORE")
+    pid = post(client, "/api/projects", {"name": "P", "parts": [{"name": "T1"}]}).json["id"]
+    bad = {"spec_strength": 30, "cube_age": 28, "casting_date": "01/10/2026",
+           "cubes": [{"group": 1, "strength": s} for s in (20, 21, 22)]}
+    r = post(client, "/api/reports", {"test_type_id": cube["id"], "test_date": "29/10/2026", "project_id": pid,
+                                      "element": "Slab L3", "data": bad}).json["item"]
+    assert r["result"] == "fail" and r["auto_case"]["request"] == "core"
+    c = client.get(f"/api/cases/{r['case']['id']}").json["item"]
+    assert c["stage"] == "awaiting_core" and c["pour_date"] == "2026-10-01" and c["element"] == "Slab L3"
+    assert c["project_id"] == pid and c["spec_strength"] == 30
+    # دەستکاری دووبارە کەیسی نوێ دروست ناکات
+    r2 = put(client, f"/api/reports/{r['id']}", {"notes": "x"}).json["item"]
+    assert r2["auto_case"] is None and r2["case"]["id"] == c["id"]
+    assert client.get("/api/cases").json["counts"]["open"] == 1
+    # کۆری دەرنەچوو بۆ هەمان کەیس ← داوای دیزاینەر
+    post(client, "/api/reports", {"test_type_id": core["id"], "case_id": c["id"], "data": {"spec_strength": 30, "cores": [
+        {"core_no": 1, "height": 135, "dia": 94, "weight": 1899, "load": 60, "cyl_strength": 8}]}})
+    assert client.get(f"/api/cases/{c['id']}").json["item"]["stage"] == "awaiting_designer"
+    # کۆری دەرنەچووی سەربەخۆ ← کەیسی نوێ بە داوای دیزاینەر
+    rc = post(client, "/api/reports", {"test_type_id": core["id"], "test_date": "2026-11-01", "data": {"spec_strength": 30, "cores": [
+        {"core_no": 1, "height": 135, "dia": 94, "weight": 1899, "load": 60, "cyl_strength": 8}]}}).json["item"]
+    assert rc["auto_case"]["request"] == "designer"
+    assert client.get(f"/api/cases/{rc['case']['id']}").json["item"]["stage"] == "awaiting_designer"
+    # کیوبی زوو و موکەعەبی سەرکەوتوو داواکاری دروست ناکەن
+    early = dict(bad, cube_age=7)
+    assert post(client, "/api/reports", {"test_type_id": cube["id"], "test_date": "2026-10-08", "data": early}).json["item"]["auto_case"] is None
+    # دەتوانرێت ناچالاک بکرێت
+    put(client, "/api/settings", {"auto_case_on_fail": False})
+    assert post(client, "/api/reports", {"test_type_id": cube["id"], "data": bad}).json["item"]["auto_case"] is None

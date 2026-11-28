@@ -298,12 +298,19 @@ def save_report(d, existing=None):
             for t in tag_ids:
                 if t in valid:
                     con.execute("INSERT OR IGNORE INTO report_tags(report_id, tag_id) VALUES(?,?)", (rid, t))
+        auto_case = None
+        if not case_id and result == "fail":
+            from .cases import auto_case_for_failed
+            info = dict(zip(BASIC_COLS, basics))
+            info["project_id"] = project_id
+            auto_case = auto_case_for_failed(con, ttype["code"], merged, info, rid, report_no)
         if case_id and (not existing or existing["case_id"] != case_id):
             con.execute("INSERT INTO case_events(case_id, event, details, username, created_at) VALUES(?,?,?,?,?)",
                         (case_id, "report_linked", json.dumps({"report_id": rid, "report_no": report_no, "type": ttype["code"]}),
                          current_user()["username"], ts))
     rep = get_report(rid)
     rep["failed_keys"] = failed_keys
+    rep["auto_case"] = auto_case
     return rep, None, 200
 
 

@@ -11,7 +11,7 @@ Construction Materials Lab Management System — v1.0.0
 ## دروستکردنی exe (Windows)
 **ڕێگای ١ — لەسەر کۆمپیوتەری خۆت:** دوو کرتە لەسەر `build_exe.bat`
 - ئەنجام: `dist\ConstructionLab\ConstructionLab.exe` (فۆڵدەری portable)
-- ئەگەر [Inno Setup 6](https://jrsoftware.org/isinfo.php) دامەزرابێت: `dist\ConstructionLab-Setup-1.6.2.exe` (دامەزرێنەر لەگەڵ ئایکۆن لەسەر Desktop)
+- ئەگەر [Inno Setup 6](https://jrsoftware.org/isinfo.php) دامەزرابێت: `dist\ConstructionLab-Setup-1.6.3.exe` (دامەزرێنەر لەگەڵ ئایکۆن لەسەر Desktop)
 
 **ڕێگای ٢ — GitHub (بێ دامەزراندنی هیچ شتێک):** پڕۆژەکە بخەرە سەر GitHub ← Actions ← *Build Windows* ← Run workflow ← هەردوو فایل لە Artifacts دابگرە.
 
@@ -106,6 +106,8 @@ migration ێکی نوێ لە کۆتایی `MIGRATIONS` ی `server/db.py` زیا�
 ## هەڵواسراوەکان (کەیسی ڕشتنی کۆنکریت)
 > بڕیار لەسەر **هەموو** ڕاپۆرتە بەستراوەکانە: هەر موکەعەبێک دەرنەچوو ← کۆر؛ هەر کۆرێک دەرنەچوو ← ڕای دیزاینەر.
 > ڕاپۆرتێکی سەرکەوتووی دواتر شکستێکی پێشوو ناشارێتەوە؛ ڕاپۆرتی بێ ئەنجام کەیسەکە لە چاوەڕوانیدا دەهێڵێتەوە.
+> ڕاپۆرتی موکەعەب/کۆری دەرنەچوو کە بە کەیسێکەوە نەبەستراوە، خۆکار کەیسێک دروست دەکات (داوای کۆر / بڕیاری دیزاینەر)
+> و لە کۆتایی ڕاپۆرتەکەدا ئاگادارکردنەوە پیشان دەدرێت. ڕێکخستن: `auto_case_on_fail`.
 
 ڕشتن ← موکەعەب (دوای POUR_CUBE_DUE_DAYS ڕۆژ، بیرخستنەوە دوای POUR_REMIND_DAYS) ← ئەگەر دەرنەچوو: کۆر ← ئەگەر دەرنەچوو: ڕای دیزاینەر ← داخستن.
 قۆناغەکان خۆکار لە ئەنجامی ڕاپۆرتە بەستراوەکانەوە دیاری دەکرێن (`server/api/cases.py` → `evaluate`).
