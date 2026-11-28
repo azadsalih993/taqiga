@@ -300,7 +300,8 @@ def connect(path):
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA journal_mode = WAL")
-    con.execute("PRAGMA synchronous = NORMAL")
+    # FULL: لە کاتی بڕانی کارەبا هیچ گۆڕانکارییەکی پاشەکەوتکراو نافەوتێت (کەمێک هێواشتر، بەڵام سەلامەتتر)
+    con.execute("PRAGMA synchronous = FULL")
     con.execute("PRAGMA busy_timeout = 30000")
     return con
 

@@ -39,7 +39,21 @@ def list_all():
     paths = _paths()
     items = bk.list_backups(paths)
     sched = getattr(current_app, "scheduler", None)
+    # ئاگادارکردنەوەی سەلامەتی: ئایا کۆپییەک لە دەرەوەی ئەم دیسکە هەیە؟
+    mirrors = get_setting("backup_mirror_dirs", []) or []
+
+    def _dev(p):
+        try:
+            return os.stat(p).st_dev
+        except OSError:
+            return None
+    same_drive = _dev(paths.backups) == _dev(paths.root)
+    mstat = bk.mirror_status(paths)
     return jsonify(items=items, folder=paths.backups, default_folder=paths.default_backups,
+                   offsite=bool(mirrors) or not same_drive, same_drive=same_drive, mirror_status=mstat,
+                   mirror_failed=bool(mstat and any(not r["ok"] for r in mstat.get("results", []))),
+                   free_space=bk.free_space(paths.backups), data_size=bk.estimate_size(paths),
+                   db_health=current_app.config.get("DB_HEALTH"),
                    custom_folder=paths.custom_backup_dir(),
                    custom_unavailable=bool(paths.custom_backup_dir()) and paths.backups == paths.default_backups,
                    can_pick=bool(current_app.config.get("WEBVIEW_WINDOW")), last=bk.last_backup_time(paths),
@@ -100,6 +114,8 @@ def restore(name):
     except Exception as e:  # noqa: BLE001
         return jsonify(error="restore_failed", detail=str(e)), 400
     audit("restore", "backup", None, res)
+    # کلیلی نهێنی لەوانەیە لە باکئەپەوە هاتبێت (بۆ دروستی QR) — سێشنەکان دەبێت دووبارە بچنە ژوورەوە
+    current_app.config["SECRET_KEY"] = _paths().secret_key()
     return jsonify(res)
 
 

@@ -93,7 +93,7 @@ def main():
             r = con.execute("SELECT value FROM settings WHERE key='backup_on_exit'").fetchone()
             con.close()
             if r is None or json.loads(r[0]):
-                bk.create_backup(paths, kind="shutdown", note="Automatic on exit")
+                bk.shutdown_backup(paths)
         except Exception as e:  # noqa: BLE001
             logging.error("exit backup failed: %s", e)
         srv.shutdown()

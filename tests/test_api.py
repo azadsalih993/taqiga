@@ -655,3 +655,110 @@ def test_lookup_management_keeps_old_reports(client):
     assert r.json["reports_changed"] == 1
     assert client.get(f"/api/reports/{rep['id']}").json["item"]["lab_name"] == "Sulaymaniyah Lab"
     assert client.get("/api/reports?q=Sulaymaniyah").json["total"] == 1
+
+
+# ------------------------------------------------------------------ سەلامەتی ئەرشیف
+def test_gfs_retention_keeps_history():
+    from datetime import datetime, timedelta
+    from server.backup import _gfs_keep
+    now = datetime(2026, 11, 28, 12, 0, 0)
+    files = []
+    # ٤٠٠ ڕۆژ، ڕۆژانە ٥ باکئەپ (کردنەوە/داخستنی زۆر)
+    for d in range(400):
+        for h_ in range(5):
+            dt = now - timedelta(days=d, hours=h_)
+            files.append(dt.strftime("backup_%Y%m%d_%H%M%S_shutdown.zip"))
+    files.sort(reverse=True)
+    keep = _gfs_keep(files, 30, now=now)
+    days = {f[7:15] for f in keep}
+    assert len(keep) < 120                      # دیسک پڕ نابێت
+    assert all((now - timedelta(days=x)).strftime("%Y%m%d") in days for x in range(14))  # هەموو ڕۆژەکانی ١٤ ڕۆژی ڕابردوو
+    assert len(keep) < 70
+    assert any(f[7:13] == (now - timedelta(days=300)).strftime("%Y%m") for f in keep)  # مانگانە بۆ ساڵێک
+    assert files[0] in keep
+
+
+def test_backup_includes_secret_key_and_restore_rollback(client, monkeypatch):
+    paths = client.app_.config["PATHS"]
+    from server import backup as bk
+    info = bk.create_backup(paths, kind="manual")
+    zp = os.path.join(paths.backups, info["filename"])
+    import zipfile
+    assert "secret_key" in zipfile.ZipFile(zp).namelist()
+    assert bk.verify_backup(zp, paths)["ok"]
+    # فایلێکی هاوپێچ دابنێ و پاشان گەڕاندنەوە تێکبشکێنە لە کاتی بنکەی داتادا
+    marker = os.path.join(paths.attachments, "marker.txt")
+    with open(marker, "w") as f:
+        f.write("live")
+    real_connect = bk.sqlite3.connect
+    calls = {"n": 0}
+
+    def boom(p, *a, **kw):
+        if p == paths.db:
+            raise bk.sqlite3.OperationalError("simulated failure")
+        return real_connect(p, *a, **kw)
+    monkeypatch.setattr(bk.sqlite3, "connect", boom)
+    with pytest.raises(Exception):
+        bk.restore_backup(paths, zp, 99)
+    monkeypatch.setattr(bk.sqlite3, "connect", real_connect)
+    # فۆڵدەری هاوپێچەکان گەڕێندرایەوە بۆ دۆخی پێشوو
+    assert os.path.exists(marker)
+
+
+def test_permanent_delete_makes_backup_first(client):
+    paths = client.app_.config["PATHS"]
+    t = cube_type(client)
+    rep = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01"}).json["item"]
+    client.delete(f"/api/reports/{rep['id']}", headers=H)
+    before = len(os.listdir(paths.backups))
+    r = client.delete(f"/api/reports/{rep['id']}?permanent=1", headers=H)
+    assert r.status_code == 200
+    names = os.listdir(paths.backups)
+    assert len(names) == before + 1 and any("_pre_delete" in n for n in names)
+
+
+def test_shutdown_backup_only_when_changed(client):
+    from server import backup as bk
+    paths = client.app_.config["PATHS"]
+    bk.create_backup(paths, kind="manual")
+    import time as _t
+    _t.sleep(1.1)
+    assert bk.shutdown_backup(paths) is None
+    t = cube_type(client)
+    post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01"})
+    _t.sleep(0.01)
+    assert bk.shutdown_backup(paths) is not None
+
+
+def test_attachment_served_safely(client):
+    t = cube_type(client)
+    rep = post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01"}).json["item"]
+    data = {"files": (io.BytesIO(b"<script>alert(1)</script>"), "photo.png", "text/html")}
+    r = client.post(f"/api/reports/{rep['id']}/attachments", data=data, headers=H, content_type="multipart/form-data")
+    aid = client.get(f"/api/reports/{rep['id']}").json["item"]["attachments"][0]["id"]
+    f = client.get(f"/api/attachments/{aid}/file")
+    assert f.mimetype == "image/png" and "sandbox" in f.headers.get("Content-Security-Policy", "")
+
+
+def test_backup_status_warns_without_offsite(client):
+    b = client.get("/api/backup").json
+    assert b["offsite"] is False and b["db_health"]["ok"] is True and b["free_space"] > 0
+
+
+def test_pre_upgrade_backup(tmp_path):
+    import sqlite3
+    from server import db as dbm
+    from server import create_app
+    d = str(tmp_path)
+    app = create_app(Paths(d), start_scheduler=False)
+    p = app.config["PATHS"]
+    con = sqlite3.connect(p.db)
+    con.execute("PRAGMA user_version = 4")
+    con.close()
+    # کۆچی v5 دووبارە دەبێتەوە و شکست دەهێنێت — بەڵام باکئەپ پێشتر دروست کراوە و داتا سەلامەتە
+    with pytest.raises(sqlite3.OperationalError):
+        create_app(Paths(d), start_scheduler=False)
+    assert any("_pre_upgrade" in n for n in os.listdir(p.backups))
+    con = sqlite3.connect(p.db)
+    assert con.execute("PRAGMA user_version").fetchone()[0] == 4 and con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    con.close()

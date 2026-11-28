@@ -21,6 +21,7 @@ from ..db import rows, row, scalar, execute, now, transaction, get_setting, next
 from ..formula import compute_fields, auto_result
 from .. import criteria as criteria_mod
 from .. import extract
+from .. import backup as bk
 
 bp = Blueprint("reports", __name__, url_prefix="/api")
 
@@ -687,6 +688,14 @@ def delete_report(rid):
         if not has_perm("reports.restore") or not r["deleted_at"]:
             return jsonify(error="forbidden"), 403
         paths = current_app.config["PATHS"]
+        # پێش سڕینەوەی هەمیشەیی: دڵنیابوون لەوەی ئەم ڕاپۆرتە لە باکئەپێکدا هەیە
+        last = bk.last_backup_time(paths)
+        if not last or last < (r["deleted_at"] or "") or last < (r["updated_at"] or r["created_at"] or ""):
+            try:
+                bk.create_backup(paths, kind="pre_delete", note=f"Automatic before permanent delete of {r['report_no']}",
+                                 username=current_user()["username"])
+            except Exception as e:  # noqa: BLE001
+                return jsonify(error="backup_failed", detail=str(e)), 500
         files = rows("SELECT stored_path FROM attachments WHERE report_id=?", (rid,))
         with transaction() as con:
             con.execute("DELETE FROM attachments WHERE report_id=?", (rid,))
@@ -841,7 +850,19 @@ def attachment_file(aid):
         return jsonify(error="file_missing"), 404
     ext = os.path.splitext(a["original_name"])[1].lower()
     inline = request.args.get("download") != "1" and (ext in IMAGE_EXTENSIONS - {".svg"} or ext == ".pdf")
-    return send_file(path, mimetype=a["mime"], as_attachment=not inline, download_name=a["original_name"], max_age=3600)
+    return safe_send(path, a["original_name"], a["mime"], inline)
+
+
+def safe_send(path, name, mime, inline):
+    """ناردنی فایلی هاوپێچ بە سەلامەتی: جۆری فایل بەپێی پاشگر (نەک ئەوەی وێبگەڕ ناردوویەتی)
+    و CSP sandbox بۆ ئەوەی هیچ فایلێک نەتوانێت کۆد لە ناو بەرنامەکەدا جێبەجێ بکات."""
+    guessed = mimetypes.guess_type(name or "")[0]
+    if inline:
+        mime = guessed or "application/octet-stream"
+    resp = send_file(path, mimetype=mime or guessed or "application/octet-stream", as_attachment=not inline, download_name=name, max_age=3600)
+    if mime != "application/pdf" or not inline:  # پیشاندەری PDF ی وێبگەڕ لەگەڵ sandbox کار ناکات
+        resp.headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"
+    return resp
 
 
 @bp.put("/attachments/<int:aid>")

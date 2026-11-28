@@ -77,8 +77,45 @@ def _integrity(db_path):
         con.close()
 
 
+# فایلە پەستێنراوەکان دووبارە ناپەستێنرێن (خێراتر، هەمان قەبارە)
+_STORED_EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf", ".zip", ".docx", ".xlsx", ".xlsm", ".mp4", ".mov", ".heic", ".7z", ".rar"}
+
+
+def _folder_size(path):
+    total = 0
+    for root, _d, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(root, f))
+            except OSError:
+                pass
+    return total
+
+
+def estimate_size(paths):
+    db = sum(os.path.getsize(p) for p in (paths.db, paths.db + "-wal") if os.path.exists(p))
+    return db + _folder_size(paths.attachments) + _folder_size(paths.branding)
+
+
+def free_space(path):
+    try:
+        return shutil.disk_usage(path).free
+    except OSError:
+        return None
+
+
+def check_space(paths):
+    """پێش باکئەپ: ئایا شوێنی بەتاڵ بەشە؟ (پڕبوونی دیسک دەتوانێت بنکەی داتاش تێکبدات)"""
+    need = int(estimate_size(paths) * 1.1) + 50 * 1024 * 1024
+    for folder in {paths.tmp, paths.backups}:
+        free = free_space(folder)
+        if free is not None and free < need:
+            raise RuntimeError(f"low_disk_space: {folder} needs ~{need // (1024 * 1024)} MB, free {free // (1024 * 1024)} MB")
+
+
 def create_backup(paths, kind="manual", note="", username=None):
     """باکئەپ دروست دەکات و زانیارییەکانی دەگەڕێنێتەوە."""
+    check_space(paths)
     with _lock:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         name = f"backup_{ts}_{kind}.zip"
@@ -98,6 +135,11 @@ def create_backup(paths, kind="manual", note="", username=None):
 
             files = {"lab.db": sha256_file(snap)}
             extra = []
+            # کلیلی نهێنی (بۆ ئەوەی کۆدی QR ی ڕاپۆرتەکان دوای گەڕاندنەوە لە کۆمپیوتەری نوێ هەر دروست بن)
+            key_file = os.path.join(paths.root, ".secret_key")
+            if os.path.exists(key_file):
+                files["secret_key"] = sha256_file(key_file)
+                extra.append((key_file, "secret_key"))
             for folder in ("attachments", "branding"):
                 base = getattr(paths, folder)
                 for root, _dirs, fnames in os.walk(base):
@@ -123,7 +165,8 @@ def create_backup(paths, kind="manual", note="", username=None):
                 z.writestr(MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=2))
                 z.write(snap, "lab.db")
                 for full, rel in extra:
-                    z.write(full, rel)
+                    stored = os.path.splitext(rel)[1].lower() in _STORED_EXT
+                    z.write(full, rel, compress_type=zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED)
             # پشکنینی فایلی دروستکراو پێش جێگیرکردن
             v = verify_backup(tmp_zip, paths)
             if not v["ok"]:
@@ -156,15 +199,84 @@ def _mirror(paths, zip_path):
             _prune_dir(t, st)
         except Exception as e:  # noqa: BLE001 — هەڵەی شوێنی دەرەکی نابێت باکئەپی سەرەکی بوەستێنێت
             results.append({"dir": t, "ok": False, "error": str(e)})
+    _save_mirror_status(paths, os.path.basename(zip_path), results)
     return results
+
+
+def _mirror_status_file(paths):
+    return os.path.join(paths.logs, "mirror_status.json")
+
+
+def _save_mirror_status(paths, name, results):
+    """دۆخی دوایین کۆپیکردن بۆ شوێنی دووەم — تا ئەگەر فلاش/هارد لابرابوو بەکارهێنەر ئاگادار بکرێتەوە."""
+    try:
+        st = {"at": dbm.now(), "file": name, "results": results}
+        with open(_mirror_status_file(paths), "w", encoding="utf-8") as f:
+            json.dump(st, f, ensure_ascii=False)
+        bad = [r for r in results if not r["ok"]]
+        if bad:
+            with open(os.path.join(paths.logs, "backup_errors.log"), "a", encoding="utf-8") as f:
+                for r in bad:
+                    f.write(f"{dbm.now()} mirror failed: {r['dir']}: {r.get('error')}\n")
+    except OSError:
+        pass
+
+
+def mirror_status(paths):
+    try:
+        with open(_mirror_status_file(paths), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _file_dt(fname):
+    try:
+        return datetime.strptime(fname[7:22], "%Y%m%d_%H%M%S")
+    except ValueError:
+        return None
+
+
+def _gfs_keep(files, keep_recent, now=None):
+    """
+    ڕاگرتنی پلەبەندی (Grandfather-Father-Son) — بۆ ئەوەی مێژووی کۆن نەفەوتێت
+    تەنانەت ئەگەر بەرنامەکە ڕۆژانە چەند جار بکرێتەوە و دابخرێت:
+      * نوێترین keep_recent باکئەپ
+      * یەک باکئەپ بۆ هەر ڕۆژێک لە ١٤ ڕۆژی ڕابردوو
+      * یەک بۆ هەر هەفتەیەک لە ٨ هەفتەی ڕابردوو
+      * یەک بۆ هەر مانگێک لە ١٢ مانگی ڕابردوو
+    files: نوێترین لە پێشەوە.
+    """
+    now = now or datetime.now()
+    keep = set(files[:keep_recent]) if keep_recent > 0 else set(files)
+    seen = set()
+    for f in files:
+        dt = _file_dt(f)
+        if not dt:
+            keep.add(f)
+            continue
+        age = (now - dt).days
+        if age <= 14:
+            b = ("d", dt.date())
+        elif age <= 56:
+            b = ("w", dt.isocalendar()[:2])
+        elif age <= 365:
+            b = ("m", (dt.year, dt.month))
+        else:
+            continue
+        if b not in seen:  # یەکەمی هەر بەشێک = نوێترینی ئەو ڕۆژ/هەفتە/مانگە
+            seen.add(b)
+            keep.add(f)
+    return keep
 
 
 def _prune_dir(folder, st):
     keep_auto = int(st.get("backup_keep_auto", 30) or 0)
     keep_manual = int(st.get("backup_keep_manual", 0) or 0)
-    files = sorted(
-        (f for f in os.listdir(folder) if f.startswith("backup_") and f.endswith(".zip")), reverse=True
-    )
+    try:
+        files = sorted((f for f in os.listdir(folder) if f.startswith("backup_") and f.endswith(".zip")), reverse=True)
+    except OSError:
+        return
     groups = {"auto": [], "manual": [], "other": []}
     for f in files:
         if "_auto" in f or "_startup" in f or "_shutdown" in f:
@@ -175,10 +287,15 @@ def _prune_dir(folder, st):
             groups["other"].append(f)
     to_delete = []
     if keep_auto > 0:
-        to_delete += groups["auto"][keep_auto:]
+        keep = _gfs_keep(groups["auto"], keep_auto)
+        to_delete += [f for f in groups["auto"] if f not in keep]
     if keep_manual > 0:
         to_delete += groups["manual"][keep_manual:]
-    to_delete += groups["other"][20:]  # pre_restore: کۆتا ٢٠ دەهێڵرێتەوە
+    # pre_restore / pre_upgrade / pre_delete / imported: کۆتا ٢٠ + هەموو ئەوانەی ٩٠ ڕۆژی ڕابردوو
+    for f in groups["other"][20:]:
+        dt = _file_dt(f)
+        if dt and (datetime.now() - dt).days > 90:
+            to_delete.append(f)
     for f in to_delete:
         try:
             os.remove(os.path.join(folder, f))
@@ -281,19 +398,11 @@ def restore_backup(paths, zip_path, current_schema, username=None):
 
     with _lock:
         work = tempfile.mkdtemp(dir=paths.tmp)
+        swapped = []  # (live, old) بۆ گەڕاندنەوە ئەگەر شتێک تێکچوو
         try:
             with zipfile.ZipFile(zip_path) as z:
                 z.extractall(work)
-            # 1) بنکەی داتا — بە Backup API بۆ ئەوەی WAL بە دروستی مامەڵەی لەگەڵ بکرێت
-            src = sqlite3.connect(os.path.join(work, "lab.db"))
-            dst = sqlite3.connect(paths.db, timeout=60)
-            try:
-                src.backup(dst)
-                dst.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-            finally:
-                src.close()
-                dst.close()
-            # 2) فۆڵدەرەکان — گۆڕینەوەی سەلامەت
+            # 1) فۆڵدەرەکان پێش بنکەی داتا — گۆڕینەوەی سەلامەت کە دەتوانرێت بگەڕێندرێتەوە
             for folder in ("attachments", "branding"):
                 live = getattr(paths, folder)
                 new = os.path.join(work, folder)
@@ -306,7 +415,31 @@ def restore_backup(paths, zip_path, current_schema, username=None):
                 except Exception:
                     os.replace(old, live)
                     raise
+                swapped.append((live, old))
+            # 2) بنکەی داتا — بە Backup API بۆ ئەوەی WAL بە دروستی مامەڵەی لەگەڵ بکرێت
+            src = sqlite3.connect(os.path.join(work, "lab.db"))
+            dst = sqlite3.connect(paths.db, timeout=60)
+            try:
+                src.backup(dst)
+                dst.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            finally:
+                src.close()
+                dst.close()
+        except Exception:
+            # فۆڵدەرەکان دەگەڕێنرێنەوە بۆ دۆخی پێشوو ← داتا و فایلەکان هەمیشە یەکگرتوو دەمێننەوە
+            for live, old in reversed(swapped):
+                try:
+                    shutil.rmtree(live, ignore_errors=True)
+                    os.replace(old, live)
+                except OSError:
+                    pass
+            raise
+        else:
+            for _live, old in swapped:
                 shutil.rmtree(old, ignore_errors=True)
+            key = os.path.join(work, "secret_key")
+            if os.path.exists(key):
+                shutil.copy2(key, os.path.join(paths.root, ".secret_key"))
         finally:
             shutil.rmtree(work, ignore_errors=True)
     dbm.migrate(paths.db)
@@ -322,6 +455,28 @@ def last_backup_time(paths, kinds=None):
         if best is None or t > best:
             best = t
     return best
+
+
+def changed_since(paths, ts):
+    """ئایا لە دوای کاتی ts هیچ گۆڕانکارییەک لە داتادا کراوە؟ (بەپێی تۆماری چالاکییەکان)"""
+    if not ts:
+        return True
+    con = dbm.connect(paths.db)
+    try:
+        q = [("SELECT COUNT(*) FROM audit_log WHERE created_at > ? AND action NOT IN ('login','logout') AND COALESCE(entity,'') != 'backup'"),
+             "SELECT COUNT(*) FROM reports WHERE COALESCE(updated_at, created_at) > ?",
+             "SELECT COUNT(*) FROM attachments WHERE created_at > ?",
+             "SELECT COUNT(*) FROM case_events WHERE created_at > ?"]
+        return any(con.execute(x, (ts,)).fetchone()[0] for x in q)
+    finally:
+        con.close()
+
+
+def shutdown_backup(paths):
+    """باکئەپی کاتی داخستن — تەنها ئەگەر لە دوای دوایین باکئەپ شتێک گۆڕابێت."""
+    if not changed_since(paths, last_backup_time(paths)):
+        return None
+    return create_backup(paths, kind="shutdown", note="Automatic on exit")
 
 
 def maybe_auto_backup(paths, kind="auto"):

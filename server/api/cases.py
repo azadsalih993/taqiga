@@ -383,7 +383,8 @@ def case_file(fid):
         return jsonify(error="not_found"), 404
     path = os.path.join(current_app.config["PATHS"].attachments, f["stored_path"])
     inline = request.args.get("download") != "1" and (f["mime"] or "").startswith(("image/", "application/pdf"))
-    return send_file(path, mimetype=f["mime"], as_attachment=not inline, download_name=f["original_name"])
+    from .reports import safe_send
+    return safe_send(path, f["original_name"], f["mime"], inline)
 
 
 @bp.delete("/case-files/<int:fid>")

@@ -122,10 +122,11 @@
       const dot = document.getElementById("backup-dot"), st = document.getElementById("backup-status");
       if (!dot) return;
       const age = b.last ? (Date.now() - new Date(b.last.replace(" ", "T")).getTime()) / 3600000 : Infinity;
-      const bad = b.scheduler_error || age > (b.interval_hours || 24) * 2;
-      dot.className = "dot " + (bad ? (b.last ? "warn" : "bad") : "ok");
+      const bad = b.scheduler_error || age > (b.interval_hours || 24) * 2 || b.mirror_failed || !b.offsite || (b.db_health && !b.db_health.ok);
+      dot.className = "dot " + (bad ? (b.last && !(b.db_health && !b.db_health.ok) ? "warn" : "bad") : "ok");
       st.textContent = b.last ? t("backup.last") + ": " + App.fmtDateTime(b.last) : t("backup.never");
-      st.title = b.scheduler_error || "";
+      st.title = [b.scheduler_error, b.mirror_failed ? t("safety.mirror_failed") : "", !b.offsite ? t("safety.no_offsite") : "",
+        b.db_health && !b.db_health.ok ? t("safety.db_bad") : ""].filter(Boolean).join("\n");
     } catch (e) { /* ignore */ }
   }
   App.updateBackupStatus = updateBackupStatus;

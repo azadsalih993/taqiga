@@ -136,8 +136,17 @@
         canRestore ? [h("button.btn", { onclick: () => uploadInput.click() }, icon("upload"), t("backup.upload")), uploadInput] : null),
       integrityBox, h("div.small.muted", t("backup.tools_hint"))));
 
+    /* ئاگادارکردنەوەکانی سەلامەتی ئەرشیف */
+    const warns = [];
+    if (d.db_health && !d.db_health.ok) warns.push(h("div.alert.err", icon("alert-triangle"), h("div", h("b", t("safety.db_bad")), h("div.small.ltr", d.db_health.detail), h("div.small", t("safety.db_bad_hint")))));
+    if (!d.offsite) warns.push(h("div.alert.warn", icon("alert-triangle"), h("div", h("b", t("safety.no_offsite")), h("div.small", t("safety.no_offsite_hint")))));
+    if (d.mirror_failed) warns.push(h("div.alert.err", icon("alert-triangle"), h("div", h("b", t("safety.mirror_failed")),
+      (d.mirror_status.results || []).filter((r) => !r.ok).map((r) => h("div.small.ltr", r.dir + " — " + r.error)), h("div.small", t("safety.mirror_failed_hint")))));
+    if (d.free_space != null && d.free_space < Math.max(d.data_size * 3, 1024 * 1024 * 1024))
+      warns.push(h("div.alert.warn", icon("hard-drive"), h("div", h("b", t("safety.low_space")), h("div.small", t("safety.low_space_hint", { free: App.fmtSize(d.free_space), data: App.fmtSize(d.data_size) })))));
     App.renderPage(t("nav.backup"),
       App.pageHead(t("nav.backup"), "database-backup", null, t("backup.sub")),
+      warns.length ? h("div.stack.mb", warns) : null,
       statusCard,
       folderCard,
       h("div.card", h("div.card-head", h("h3", icon("archive", "sm"), t("backup.list")), h("span.badge.outline", d.items.length)),
