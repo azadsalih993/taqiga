@@ -43,7 +43,7 @@ chmod 750 "$DATA_DIR"
 
 echo "==> ٤/٧ ڕێکخستن (کۆدی دامەزراندن بۆ یەکەم بەڕێوەبەر)"
 if [ ! -f "$ENV_FILE" ]; then
-  TOKEN=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 10)
+  TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(5))')
   cat > "$ENV_FILE" <<ENVEOF
 LAB_DATA_DIR=$DATA_DIR
 LAB_BEHIND_PROXY=1

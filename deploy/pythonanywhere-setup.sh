@@ -24,7 +24,7 @@ echo "==> ٢/٤ دامەزراندنی پێداویستییەکان (چەند خ
 echo "==> ٣/٤ ڕێکخستن"
 mkdir -p "$DATA"
 if [ ! -f "$ENVF" ]; then
-  TOKEN=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 10)
+  TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(5))')
   cat > "$ENVF" <<ENVEOF
 LAB_DATA_DIR=$DATA
 LAB_BEHIND_PROXY=1
