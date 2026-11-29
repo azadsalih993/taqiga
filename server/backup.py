@@ -406,6 +406,12 @@ def _prune_dir(folder, st):
         dt = _file_dt(f)
         if dt and (datetime.now() - dt).days > 90:
             to_delete.append(f)
+    # سێرڤەری بچووک (بۆ نموونە PythonAnywhere ی 512MB): تەنها N باکئەپی نوێ لەسەر سێرڤەر دەهێڵرێتەوە؛
+    # مێژووی تەواو لەسەر کۆمپیوتەری خۆتە (کۆپیی خۆکار).
+    cap = int(os.environ.get("LAB_MAX_SERVER_BACKUPS") or 0)
+    if cap > 0:
+        remaining = [f for f in files if f not in to_delete]
+        to_delete += remaining[cap:]
     for f in to_delete:
         try:
             os.remove(os.path.join(folder, f))

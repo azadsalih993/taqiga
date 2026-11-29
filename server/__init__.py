@@ -55,6 +55,8 @@ def _db_health(paths):
 
 
 def create_app(paths=None, start_scheduler=True):
+    if os.environ.get("LAB_NO_SCHEDULER"):
+        start_scheduler = False  # باکئەپ بە کاری خشتەکراوی سێرڤەر یان لە کاتی داواکاریی کۆمپیوتەر دەکرێت
     paths = paths or Paths()
     _pre_upgrade_backup(paths)
     app = Flask(__name__, static_folder=WEB_DIR, static_url_path="/static")
