@@ -11,6 +11,29 @@
 
 ---
 
+## ١-ب. ئەگەر دۆمەینی خۆت هەیە (بۆ نموونە لە Vercel) — پێشنیار
+لە جیاتی DuckDNS، بەشێکی دۆمەینەکەت بەکاربهێنە، بۆ نموونە **lab.yourdomain.com**
+(ماڵپەڕەکەی ئێستات لەسەر Vercel وەک خۆی دەمێنێت؛ تەنها `lab.` بۆ سێرڤەرەکە دەبێت).
+
+1. پێشتر بەشی ٢ تا ٤ تەواو بکە تا **Public IP** ی سێرڤەرت هەبێت.
+   بۆ ئەوەی IP هەرگیز نەگۆڕێت: Oracle ← **Networking → Reserved Public IPs → Reserve** ← پاشان لە سێرڤەرەکە
+   (*Primary VNIC → IPv4 Addresses → Edit*) ئەو IP ـە ڕیزەرڤکراوە هەڵبژێرە.
+2. بچۆ بۆ **vercel.com → Domains** ← دۆمەینەکەت ← **DNS Records** ← **Add**:
+   - Type: `A`
+   - Name: `lab`
+   - Value: Public IP ی سێرڤەر
+   - TTL: وەک خۆی
+3. لە بەشی ٦، فەرمانەکە بەم شێوەیە بنووسە (بەبێ token ی DuckDNS):
+   ```
+   curl -fsSL https://raw.githubusercontent.com/azadsalih993/taqiga/main/deploy/install-server.sh | sudo bash -s -- lab.yourdomain.com
+   ```
+   HTTPS بۆ `lab.yourdomain.com` بە خۆکاری دروست دەبێت (چەند خولەکێک دوای زیادکردنی DNS).
+
+> ئەگەر دۆمەینەکەت لە Vercel نییە و تەنها لەوێ بەکاری دەهێنیت، تۆماری `A` لەو شوێنەی زیاد بکە کە DNS ـەکەی بەڕێوە دەبات
+> (ئەو شوێنەی Nameserver ـەکانی دۆمەینەکە ئاماژەی بۆ دەکەن).
+
+بەشی ١ و ٥ (DuckDNS) ئیتر پێویست نین.
+
 ## ١. ناونیشان (DuckDNS) — ٥ خولەک
 1. بچۆ بۆ **https://www.duckdns.org** و بە ئەکاونتی Google بچۆ ژوورەوە.
 2. لە خانەی `sub domain` ناوێک بنووسە (بۆ نموونە `taqiga-azad`) و **add domain** دابگرە.
