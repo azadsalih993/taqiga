@@ -1079,3 +1079,50 @@ def test_failed_cube_auto_requests_core_and_failed_core_requests_designer(client
     # دەتوانرێت ناچالاک بکرێت
     put(client, "/api/settings", {"auto_case_on_fail": False})
     assert post(client, "/api/reports", {"test_type_id": cube["id"], "data": bad}).json["item"]["auto_case"] is None
+
+
+def test_cloud_backup_copy_to_computer(client, tmp_path):
+    """سێرڤەری هەوری ← کۆمپیوتەر: کلیلی هاوکاتکردن، داگرتن، پشکنین، هەڵگرتن."""
+    import threading
+    from werkzeug.serving import make_server
+    from server import cloudsync
+    # «سێرڤەری هەوری»
+    t = cube_type(client)
+    post(client, "/api/reports", {"test_type_id": t["id"], "test_date": "2026-05-01"})
+    key = post(client, "/api/backup/sync-key", {}).json["key"]
+    assert client.get("/api/backup/sync-key").json["exists"] is True
+    srv = make_server("127.0.0.1", 0, client.app_)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    url = f"http://127.0.0.1:{srv.server_port}/"
+    try:
+        # بێ کلیل ← ڕەت دەکرێتەوە
+        assert client.get("/api/backup/remote/latest").status_code == 401
+        # «کۆمپیوتەری خۆت»
+        from server import create_app as _ca
+        local = _ca(Paths(str(tmp_path / "pc")), start_scheduler=False).config["PATHS"]
+        cloudsync.save_conf(local, {"url": url, "key": "wrong", "interval_hours": 6})
+        bad = cloudsync.pull(local)
+        assert bad["ok"] is False and bad["error"] == "unauthorized"
+        cloudsync.save_conf(local, {"url": url, "key": key, "interval_hours": 6})
+        res = cloudsync.pull(local)
+        assert res["ok"] is True and res["file"].endswith("_cloud.zip"), res
+        from server import backup as bk
+        assert bk.verify_backup(os.path.join(local.backups, res["file"]), local)["ok"]
+        assert cloudsync.pull(local)["skipped"] is True       # هەمان باکئەپ دووبارە دانابەزێت
+        assert cloudsync.maybe_pull(local) is None            # هێشتا کاتی نەهاتووە
+        assert cloudsync.public_conf(local)["last_ok"] is True and "key" not in cloudsync.public_conf(local)
+    finally:
+        srv.shutdown()
+
+
+def test_setup_token_required_on_internet_server(tmp_path, monkeypatch):
+    from server import create_app
+    monkeypatch.setenv("LAB_SETUP_TOKEN", "abc-123")
+    app = create_app(Paths(str(tmp_path)), start_scheduler=False)
+    c = app.test_client()
+    assert c.get("/api/bootstrap").json["setup_token_required"] is True
+    r = c.post("/api/setup", json={"username": "admin", "password": "secret123"}, headers=H)
+    assert r.status_code == 403
+    r = c.post("/api/setup", json={"username": "admin", "password": "secret123", "setup_token": "abc-123"}, headers=H)
+    assert r.status_code == 200

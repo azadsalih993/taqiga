@@ -1,6 +1,7 @@
 """
 API: چوونەژوورەوە، بەکارهێنەران، ڕۆڵەکان، ڕێکخستنەکان، تۆماری چالاکییەکان.
 """
+import hmac
 import json
 import os
 import time
@@ -28,7 +29,8 @@ def bootstrap():
     needs_setup = scalar("SELECT COUNT(*) FROM users") == 0
     public = {k: get_setting(k) for k in PUBLIC_SETTINGS}
     public["has_logo"] = _logo_path() is not None
-    return jsonify(needs_setup=needs_setup, user=current_user(), settings=public, version=APP_VERSION)
+    return jsonify(needs_setup=needs_setup, setup_token_required=bool(os.environ.get("LAB_SETUP_TOKEN")),
+                   user=current_user(), settings=public, version=APP_VERSION)
 
 
 @bp.post("/setup")
@@ -37,6 +39,10 @@ def setup():
     if scalar("SELECT COUNT(*) FROM users"):
         return jsonify(error="already_setup"), 400
     d = body()
+    # لەسەر سێرڤەری ئینتەرنێت: تەنها کەسێک کە کۆدی دامەزراندنی هەیە دەتوانێت یەکەم بەڕێوەبەر دروست بکات
+    token = os.environ.get("LAB_SETUP_TOKEN")
+    if token and not hmac.compare_digest(str(d.get("setup_token") or "").strip(), token):
+        return jsonify(error="setup_token_invalid"), 403
     username, pw = (d.get("username") or "").strip(), d.get("password") or ""
     if len(username) < 3 or len(pw) < 6:
         return jsonify(error="invalid_input"), 400

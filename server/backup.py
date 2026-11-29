@@ -389,7 +389,7 @@ def _prune_dir(folder, st):
         return
     groups = {"auto": [], "manual": [], "other": []}
     for f in files:
-        if "_auto" in f or "_startup" in f or "_shutdown" in f:
+        if "_auto" in f or "_startup" in f or "_shutdown" in f or "_cloud" in f:
             groups["auto"].append(f)
         elif "_manual" in f:
             groups["manual"].append(f)
@@ -460,6 +460,8 @@ def list_backups(paths):
         full = os.path.join(paths.backups, f)
         if f.endswith(".zip") and os.path.isfile(full):
             b = describe(full)
+            if "_cloud" in f and not b.get("invalid"):
+                b["kind"] = "cloud"
             b["verified"] = vs.get(f)
             out.append(b)
     out.sort(key=lambda b: b.get("created_at") or b["modified"], reverse=True)
@@ -754,6 +756,8 @@ class Scheduler(threading.Thread):
             try:
                 maybe_auto_backup(self.paths)
                 maybe_verify_one(self.paths)
+                from . import cloudsync
+                cloudsync.maybe_pull(self.paths)
                 self.last_error = None
             except Exception as e:  # noqa: BLE001
                 self.last_error = str(e)

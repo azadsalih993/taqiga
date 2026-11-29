@@ -124,7 +124,8 @@ public class MainActivity extends Activity {
         info.setText("بۆ بەکارهێنانی ئەپ:\n"
                 + "١. لە کۆمپیوتەری ئۆفیس بەرنامەکە بکەرەوە و لە ڕێکخستنەکان ← تۆڕ «ڕێگەدان بە کۆمپیوتەرەکانی تر» چالاک بکە.\n"
                 + "٢. مۆبایلەکەت لەسەر هەمان Wi-Fi ی ئۆفیس بێت.\n"
-                + "٣. «گەڕانی خۆکار» دابگرە یان ناونیشانەکە بنووسە (لە ڕێکخستنەکان ← تۆڕ دەینووسێت).");
+                + "٣. «گەڕانی خۆکار» دابگرە یان ناونیشانەکە بنووسە (لە ڕێکخستنەکان ← تۆڕ دەینووسێت).\n\n"
+                + "ئەگەر سێرڤەری ئینتەرنێتت هەیە، ناونیشانەکەی بنووسە (بۆ نموونە taqiga-name.duckdns.org) — لە هەموو شوێنێک کار دەکات.");
         info.setTextSize(15);
         info.setTextColor(Color.parseColor("#334155"));
         info.setLineSpacing(dp(4), 1f);
@@ -132,7 +133,7 @@ public class MainActivity extends Activity {
         box.addView(info);
 
         addressInput = new EditText(this);
-        addressInput.setHint("192.168.1.10:8765");
+        addressInput.setHint("taqiga-name.duckdns.org");
         addressInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         addressInput.setTextDirection(View.TEXT_DIRECTION_LTR);
         addressInput.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -180,9 +181,15 @@ public class MainActivity extends Activity {
         if (s.isEmpty()) return null;
         if (!s.startsWith("http://") && !s.startsWith("https://")) s = "http://" + s;
         Uri u = Uri.parse(s);
-        if (u.getHost() == null || u.getHost().isEmpty()) return null;
-        int port = u.getPort() > 0 ? u.getPort() : DEFAULT_PORT;
-        return u.getScheme() + "://" + u.getHost() + ":" + port + "/";
+        String host = u.getHost();
+        if (host == null || host.isEmpty()) return null;
+        // ناونیشانی ئینتەرنێت (وەک taqiga.duckdns.org) ← https بەبێ پۆرت؛ ئایپی ناوخۆ ← پۆرتی 8765
+        boolean isIp = host.matches("^[0-9.]+$");
+        if (!isIp && !raw.trim().startsWith("http://")) {
+            return "https://" + host + (u.getPort() > 0 ? ":" + u.getPort() : "") + "/";
+        }
+        int port = u.getPort() > 0 ? u.getPort() : (isIp ? DEFAULT_PORT : -1);
+        return u.getScheme() + "://" + host + (port > 0 ? ":" + port : "") + "/";
     }
 
     private static String toLatinDigits(String s) {

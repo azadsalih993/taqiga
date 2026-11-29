@@ -229,6 +229,7 @@
       user: h("input", { type: "text", value: "admin", autocomplete: "username" }),
       pass: h("input", { type: "password", autocomplete: "new-password" }),
       pass2: h("input", { type: "password", autocomplete: "new-password" }),
+      token: h("input", { type: "text", class: "ltr", autocomplete: "off" }),
     };
     const form = h("form.stack", { onsubmit: async (e) => {
       e.preventDefault();
@@ -236,7 +237,7 @@
       if (f.pass.value.length < 6) { err.textContent = t("err.password_too_short"); err.classList.remove("hidden"); return; }
       if (f.pass.value !== f.pass2.value) { err.textContent = t("err.password_mismatch"); err.classList.remove("hidden"); return; }
       try {
-        const r = await App.post("/api/setup", { username: f.user.value.trim(), password: f.pass.value, full_name: f.name.value, lab_name: f.lab.value, lang: App.state.lang });
+        const r = await App.post("/api/setup", { setup_token: f.token.value.trim(), username: f.user.value.trim(), password: f.pass.value, full_name: f.name.value, lab_name: f.lab.value, lang: App.state.lang });
         App.state.user = r.user;
         App.state.settings.lab_name_ku = f.lab.value;
         await start();
@@ -244,6 +245,7 @@
       } catch (ex) { err.textContent = App.errMsg(ex); err.classList.remove("hidden"); }
     } },
       h("div", h("h1", t("auth.setup_title")), h("div.muted", t("auth.setup_sub"))), err,
+      App.state.setupTokenRequired ? App.field(t("auth.setup_token"), f.token, { req: true, hint: t("auth.setup_token_hint") }) : null,
       App.field(t("settings.lab_name"), f.lab), App.field(t("users.full_name"), f.name),
       App.field(t("auth.username"), f.user, { req: true }), App.field(t("auth.password"), f.pass, { req: true, hint: t("auth.password_hint") }),
       App.field(t("auth.password_repeat"), f.pass2, { req: true }),
@@ -282,6 +284,7 @@
     App.state.settings = b.settings;
     App.setLang(b.user && b.user.lang ? b.user.lang : saved || b.settings.default_lang || "ku");
     applyTheme();
+    App.state.setupTokenRequired = !!b.setup_token_required;
     if (b.needs_setup) return showSetup();
     if (!b.user) return App.showLogin();
     App.state.user = b.user;

@@ -4,7 +4,8 @@
   const App = window.App, h = App.h, t = App.t, icon = App.icon, C = App.C;
 
   App.route("/backup", async () => {
-    const [d, st, storage] = await Promise.all([App.get("/api/backup"), App.get("/api/settings"), App.get("/api/storage").catch(() => null)]);
+    const [d, st, storage, cloud, skey] = await Promise.all([App.get("/api/backup"), App.get("/api/settings"), App.get("/api/storage").catch(() => null),
+      App.get("/api/backup/cloud").catch(() => null), App.get("/api/backup/sync-key").catch(() => null)]);
     const s = st.settings;
     const canRestore = App.can("backup.restore");
     const reload = () => { App.updateBackupStatus(); App.render(); };
@@ -131,6 +132,50 @@
       h("label.check", moveChk, t("backup.folder_move")),
       h("div.hint", t("backup.folder_hint")))) : null;
 
+    /* کۆپی لە سێرڤەری ئینتەرنێتەوە بۆ ئەم کۆمپیوتەرە */
+    let cloudCard = null, keyCard = null;
+    if (canRestore && cloud) {
+      const cu = h("input", { type: "text", class: "ltr", value: cloud.url || "", placeholder: "https://taqiga-name.duckdns.org" });
+      const ck = h("input", { type: "password", class: "ltr", autocomplete: "off", placeholder: cloud.has_key ? "••••••••  (" + t("cloud.key_saved") + ")" : "lab_…" });
+      const ci = h("input", { type: "text", inputmode: "numeric", class: "num", value: cloud.interval_hours || 6, style: { maxWidth: "90px" } });
+      const st2 = cloud.last_pull ? h("div.alert." + (cloud.last_ok ? "ok" : "err"), icon(cloud.last_ok ? "circle-check" : "alert-triangle"),
+        h("div.small", t("cloud.last") + ": " + App.fmtDateTime(cloud.last_pull) + " — " + (cloud.last_ok ? (cloud.last_file || "") : t("cloud.err_" + (cloud.last_error === "unauthorized" ? "key" : "net")) + " (" + (cloud.last_error || "") + ")"))) : null;
+      cloudCard = h("div.card", h("div.card-head", h("h3", icon("download", "sm"), t("cloud.title"))), h("div.card-body.stack",
+        h("div.small.muted", t("cloud.sub")), st2,
+        h("div.form-grid", App.field(t("cloud.url"), cu, { cls: "w-full" }), App.field(t("cloud.key"), ck, { cls: "w-half", hint: t("cloud.key_hint") }),
+          App.field(t("cloud.every"), h("div.input-group", ci, h("span.addon", t("backup.hours"))), { cls: "w-third" })),
+        h("div.row.wrap.gap-sm",
+          h("button.btn.primary", { onclick: async () => {
+            try { await App.put("/api/backup/cloud", { url: cu.value, key: ck.value, interval_hours: Number(ci.value) || 6 }); App.toast(t("common.saved")); reload(); }
+            catch (e) { App.toast(App.errMsg(e), "err"); }
+          } }, icon("save"), t("common.save")),
+          cloud.enabled ? h("button.btn", { onclick: async (e) => {
+            const b = e.target.closest("button"); b.disabled = true; App.toast(t("cloud.pulling"), "warn");
+            try { const r = await App.post("/api/backup/cloud/pull"); App.toast(r.skipped ? t("cloud.up_to_date") : t("cloud.done") + " — " + r.file); }
+            catch (ex) { App.toast(t("cloud.failed") + ": " + ((ex.data && ex.data.error) || ""), "err"); }
+            reload();
+          } }, icon("download"), t("cloud.pull_now")) : null,
+          cloud.enabled ? h("button.btn.ghost", { onclick: async () => {
+            if (!(await App.confirm({ message: t("cloud.stop_confirm") }))) return;
+            await App.put("/api/backup/cloud", { clear: true }); reload();
+          } }, t("cloud.stop")) : null)));
+    }
+    if (canRestore && skey) {
+      keyCard = h("div.card", h("div.card-head", h("h3", icon("key-round", "sm"), t("cloud.key_title"))), h("div.card-body.stack",
+        h("div.small.muted", t("cloud.key_sub")),
+        skey.exists ? h("div.small", "✓ " + t("cloud.key_exists") + " " + App.fmtDateTime(skey.created_at)) : null,
+        h("div.row.wrap.gap-sm",
+          h("button.btn", { onclick: async () => {
+            if (skey.exists && !(await App.confirm({ message: t("cloud.key_replace"), danger: true }))) return;
+            const r = await App.post("/api/backup/sync-key");
+            const box = h("input", { type: "text", class: "ltr mono", value: r.key, readOnly: true, style: { width: "100%" } });
+            App.modal({ title: t("cloud.key_title"), body: h("div.stack", h("div.alert.warn", icon("alert-triangle"), t("cloud.key_once")), box,
+              h("button.btn.primary", { onclick: () => { box.select(); try { navigator.clipboard.writeText(r.key); } catch (e) {} App.toast(t("cloud.copied")); } }, icon("copy"), t("cloud.copy"))) });
+            setTimeout(() => box.select(), 100);
+          } }, icon("key-round"), skey.exists ? t("cloud.key_new2") : t("cloud.key_new")),
+          skey.exists ? h("button.btn.ghost", { onclick: async () => { await App.del("/api/backup/sync-key"); reload(); } }, t("cloud.key_revoke")) : null)));
+    }
+
     const integrityBox = h("div");
     const tools = h("div.card", h("div.card-head", h("h3", icon("hard-drive", "sm"), t("backup.tools"))), h("div.card-body.stack",
       h("div.row.wrap",
@@ -173,6 +218,7 @@
       warns.length ? h("div.stack.mb", warns) : null,
       statusCard,
       folderCard,
+      cloudCard || keyCard ? h("div.grid.c2", { style: { marginBottom: "16px" } }, cloudCard || h("div"), keyCard || h("div")) : null,
       h("div.card", h("div.card-head", h("h3", icon("archive", "sm"), t("backup.list")), h("span.badge.outline", d.items.length)),
         d.items.length ? h("div.table-wrap", h("table.tbl", h("thead", h("tr", h("th", t("backup.date")), h("th", t("backup.kind")), h("th", t("backup.note")), h("th", t("backup.size")), h("th", t("backup.content")), h("th", t("backup.verified_col")), h("th"))), tbody))
           : App.empty("database-backup", t("backup.none"))),

@@ -69,6 +69,11 @@ def create_app(paths=None, start_scheduler=True):
         SCHEMA_VERSION=dbm.migrate(paths.db),
     )
     app.json.ensure_ascii = False
+    # سێرڤەری ئینتەرنێت لە پشت Caddy (HTTPS): ناونیشانی ڕاستەقینەی بەکارهێنەر و کووکیی تەنها-HTTPS
+    if os.environ.get("LAB_BEHIND_PROXY"):
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+        app.config["SESSION_COOKIE_SECURE"] = True
     app.config["DB_HEALTH"] = _db_health(paths)
     if not app.config["DB_HEALTH"]["ok"]:
         with open(os.path.join(paths.logs, "backup_errors.log"), "a", encoding="utf-8") as f:

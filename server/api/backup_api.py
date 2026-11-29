@@ -6,12 +6,13 @@ import os
 import re
 import shutil
 import sqlite3
+import time
 import uuid
 from datetime import datetime
 
 from flask import Blueprint, jsonify, request, send_file, current_app
 
-from . import body
+from . import body, to_int
 from .reports import build_workbook, _base_select, _report_out, _tags_for
 from ..auth import require, current_user, audit
 from .. import backup as bk
@@ -190,6 +191,93 @@ def accept_integrity():
     n = bk.accept_alert(_paths(), current_user()["username"])
     audit("accept_integrity_alert", "backup", None, {"files": n})
     return jsonify(ok=True, accepted=n)
+
+
+# ------------------------------------------------------------------ هەور ← کۆمپیوتەر
+_bad_keys = {}
+
+
+@bp.get("/remote/latest")
+def remote_latest():
+    """بۆ کۆمپیوتەری خۆت: نوێترین باکئەپ بە کلیلی هاوکاتکردن (بێ چوونەژوورەوە)."""
+    from .. import cloudsync
+    ip = request.remote_addr or "?"
+    n, first = _bad_keys.get(ip, (0, 0))
+    if n >= 10 and time.time() - first < 900:
+        return jsonify(error="too_many_attempts"), 429
+    if not cloudsync.check_sync_key(_paths(), request.headers.get("X-Sync-Key", "")):
+        _bad_keys[ip] = (n + 1, first if n else time.time())
+        return jsonify(error="unauthorized"), 401
+    _bad_keys.pop(ip, None)
+    try:
+        b = cloudsync.latest_for_pull(_paths())
+    except Exception as e:  # noqa: BLE001
+        return jsonify(error="backup_failed", detail=str(e)), 500
+    if not b:
+        return jsonify(error="no_backup"), 404
+    p = os.path.join(_paths().backups, b["filename"])
+    resp = send_file(p, as_attachment=True, download_name=b["filename"], mimetype="application/zip")
+    resp.headers["X-Backup-Name"] = b["filename"]
+    resp.headers["X-Backup-Sha256"] = bk.sha256_file(p)
+    return resp
+
+
+@bp.get("/sync-key")
+@require("backup.restore")
+def sync_key_info():
+    from .. import cloudsync
+    return jsonify(cloudsync.sync_key_info(_paths()))
+
+
+@bp.post("/sync-key")
+@require("backup.restore")
+def sync_key_new():
+    """کلیلێکی نوێ دروست دەکات (کلیلی کۆن کار ناکات). تەنها ئێستا پیشان دەدرێت."""
+    from .. import cloudsync
+    key = cloudsync.new_sync_key(_paths())
+    audit("create", "sync_key", None, {})
+    return jsonify(key=key)
+
+
+@bp.delete("/sync-key")
+@require("backup.restore")
+def sync_key_revoke():
+    from .. import cloudsync
+    cloudsync.revoke_sync_key(_paths())
+    audit("delete", "sync_key", None, {})
+    return jsonify(ok=True)
+
+
+@bp.get("/cloud")
+@require("backup.create", "backup.restore")
+def cloud_get():
+    from .. import cloudsync
+    return jsonify(cloudsync.public_conf(_paths()))
+
+
+@bp.put("/cloud")
+@require("backup.restore")
+def cloud_set():
+    from .. import cloudsync
+    d = body()
+    conf = cloudsync.get_conf(_paths())
+    conf["url"] = cloudsync.normalize_url(d.get("url"))
+    if d.get("key"):
+        conf["key"] = d["key"].strip()
+    if d.get("clear"):
+        conf = {}
+    conf["interval_hours"] = max(1, min(168, to_int(d.get("interval_hours"), conf.get("interval_hours") or 6)))
+    cloudsync.save_conf(_paths(), conf)
+    audit("update", "cloud_copy", None, {"url": conf.get("url"), "interval_hours": conf.get("interval_hours")})
+    return jsonify(cloudsync.public_conf(_paths()))
+
+
+@bp.post("/cloud/pull")
+@require("backup.create", "backup.restore")
+def cloud_pull_now():
+    from .. import cloudsync
+    res = cloudsync.pull(_paths())
+    return jsonify(res), (200 if res["ok"] else 502)
 
 
 @bp.get("/export-all.xlsx")
