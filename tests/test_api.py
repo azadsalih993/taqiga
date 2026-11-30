@@ -1126,3 +1126,11 @@ def test_setup_token_required_on_internet_server(tmp_path, monkeypatch):
     assert r.status_code == 403
     r = c.post("/api/setup", json={"username": "admin", "password": "secret123", "setup_token": "abc-123"}, headers=H)
     assert r.status_code == 200
+
+
+def test_add_lookup_value_directly(client):
+    assert post(client, "/api/lookups", {"kind": "lab_name", "value": "Slemani Lab"}).status_code == 200
+    assert post(client, "/api/lookups", {"kind": "lab_name", "value": ""}).status_code == 400
+    L = client.get("/api/lookups").json["lists"]["lab_name"]
+    assert [x["value"] for x in L] == ["Slemani Lab"] and L[0]["active"] == 1
+    assert "Slemani Lab" in client.get("/api/reports/suggestions").json["lab_name"]

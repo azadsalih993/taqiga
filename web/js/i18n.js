@@ -1082,4 +1082,11 @@ App.I18N = {
   "cloud.copy": ["کۆپیکردن", "Copy", "نسخ"],
   "cloud.copied": ["کۆپی کرا", "Copied", "تم النسخ"],
   "backup.kind_cloud": ["لە سێرڤەری ئینتەرنێتەوە", "From internet server", "من خادم الإنترنت"],
+  "lists.type_ph": ["ناوێک بنووسە — بۆ گەڕان یان زیادکردن…", "Type a name — to search or add…", "اكتب اسماً — للبحث أو الإضافة…"],
+  "lists.add_to": ["زیادکردن بۆ لیستی: {k}", "Add to list: {k}", "إضافة إلى قائمة: {k}"],
+  "lists.type_first": ["سەرەتا ناوەکە بنووسە", "Type the name first", "اكتب الاسم أولاً"],
+  "lists.added": ["«{v}» زیادکرا بۆ «{k}»", "“{v}” added to “{k}”", "أُضيف «{v}» إلى «{k}»"],
+  "lists.exists": ["«{v}» پێشتر لە لیستەکەدا هەیە", "“{v}” is already in the list", "«{v}» موجود مسبقاً"],
+  "lists.not_found": ["«{v}» لە لیستەکەدا نییە", "“{v}” is not in the list", "«{v}» غير موجود في القائمة"],
+  "lists.add_this": ["زیادکردنی «{v}»", "Add “{v}”", "إضافة «{v}»"],
 };
