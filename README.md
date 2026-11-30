@@ -131,3 +131,8 @@ migration ێکی نوێ لە کۆتایی `MIGRATIONS` ی `server/db.py` زیا�
 
 ## هاوکێشەکان
 `load * 1000 / (length * width)` · `avg(cubes.strength)` · `round(x, 2)` · `if(a > 5, 1, 0)` · `sqrt` `abs` `min` `max` `sum` `count` `stdev` `^` · `avgif(t.col, t.group, g)` `countif` `minif` `maxif`
+
+---
+## Engineering Project Monitoring & Monthly Reporting System
+A separate desktop application for the Sulaymaniyah Investment Directorate lives in
+[`engineering_reports/`](engineering_reports/README.md) (its own build workflow: *Build EngReport (Windows)*).
