@@ -66,6 +66,15 @@ def _saved_lan_port(db_path):
         return None
 
 
+def _allow_downloads(webview):
+    """pywebview بە بنەڕەت هەموو داگرتنێک ڕەت دەکاتەوە (Excel، باکئەپ، قاڵب...).
+    بە چالاککردنی، Windows پەنجەرەی «پاشەکەوتکردن وەک» نیشان دەدات بە ناوی فایلەکەوە."""
+    try:
+        webview.settings["ALLOW_DOWNLOADS"] = True
+    except Exception:  # noqa: BLE001 — وەشانی کۆنی pywebview
+        pass
+
+
 def lan_ip():
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -96,6 +105,7 @@ def main():
             return
         try:
             import webview  # pywebview
+            _allow_downloads(webview)
             webview.create_window("Construction Lab — تاقیگەی مەوادی بیناسازی", existing, width=1400, height=900,
                                   min_size=(1000, 650), text_select=True)
             webview.start(private_mode=False)
@@ -158,6 +168,7 @@ def main():
     if not args.browser:
         try:
             import webview  # pywebview
+            _allow_downloads(webview)
             win = webview.create_window("Construction Lab — تاقیگەی مەوادی بیناسازی", url, width=1400, height=900,
                                         min_size=(1000, 650), confirm_close=False, text_select=True)
             app.config["WEBVIEW_WINDOW"] = win  # بۆ پەنجەرەی هەڵبژاردنی فۆڵدەر

@@ -11,7 +11,7 @@ Construction Materials Lab Management System — v1.0.0
 ## دروستکردنی exe (Windows)
 **ڕێگای ١ — لەسەر کۆمپیوتەری خۆت:** دوو کرتە لەسەر `build_exe.bat`
 - ئەنجام: `dist\ConstructionLab\ConstructionLab.exe` (فۆڵدەری portable)
-- ئەگەر [Inno Setup 6](https://jrsoftware.org/isinfo.php) دامەزرابێت: `dist\ConstructionLab-Setup-1.7.0.exe` (دامەزرێنەر لەگەڵ ئایکۆن لەسەر Desktop)
+- ئەگەر [Inno Setup 6](https://jrsoftware.org/isinfo.php) دامەزرابێت: `dist\ConstructionLab-Setup-1.7.1.exe` (دامەزرێنەر لەگەڵ ئایکۆن لەسەر Desktop)
 
 **ڕێگای ٢ — GitHub (بێ دامەزراندنی هیچ شتێک):** پڕۆژەکە بخەرە سەر GitHub ← Actions ← *Build Windows* ← Run workflow ← هەردوو فایل لە Artifacts دابگرە.
 
