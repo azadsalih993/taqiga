@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
   push:
     tags: ["buildmaster-v*"]
+    branches: ["claude/**"]
+    paths: ["buildmaster/**", ".github/workflows/build-buildmaster.yml"]
 
 jobs:
   build:
