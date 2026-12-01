@@ -1,0 +1,9 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { --font-sans: "Inter", "Segoe UI", "Noto Sans Arabic", "Noto Sans", Tahoma, system-ui, sans-serif; }
+html, body { background: #f1f5f9; color: #0f172a; }
+[dir="rtl"] body { font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, var(--font-sans); }
+.recharts-wrapper { direction: ltr; }
+@media print { aside, header.app-topbar, .no-print { display: none !important; } main { padding: 0 !important; } }
