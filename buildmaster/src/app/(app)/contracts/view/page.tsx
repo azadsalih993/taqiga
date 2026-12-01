@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { useState } from "react";
 import { ArrowLeft, Pencil, Plus } from "lucide-react";
 import { getStore } from "@/lib/db";
@@ -16,8 +17,10 @@ import { RowActions, useDelete } from "@/components/row-actions";
 import { DocumentsPanel } from "@/components/documents-panel";
 import { contractFields } from "@/components/contract-fields";
 
-export default function ContractDetail() {
-  const { id } = useParams<{ id: string }>();
+export default function Page() { return <Suspense><ContractDetail /></Suspense>; }
+
+function ContractDetail() {
+  const id = useSearchParams().get("id") ?? "";
   const { t, money, num, date } = useI18n();
   const L = useLookups();
   const del = useDelete();

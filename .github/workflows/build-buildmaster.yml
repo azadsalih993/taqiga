@@ -1,0 +1,39 @@
+# BuildMaster AI desktop app: Actions → "Build BuildMaster AI (Windows)" → Run workflow → download artifacts
+name: Build BuildMaster AI (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["buildmaster-v*"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: buildmaster
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: buildmaster/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Install NSIS
+        run: choco install nsis -y --no-progress
+      - name: Build portable exe and installer
+        shell: bash
+        run: |
+          export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BuildMaster-AI-Setup
+          path: buildmaster/dist/BuildMaster-AI-Setup-*.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BuildMaster-AI-Portable
+          path: buildmaster/dist/BuildMaster-AI-Portable-*.exe

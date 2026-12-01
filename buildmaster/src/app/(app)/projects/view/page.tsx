@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Building, Layers, Plus, Wand2 } from "lucide-react";
 import { getStore } from "@/lib/db";
@@ -16,8 +17,10 @@ import { RowActions, useDelete } from "@/components/row-actions";
 import { DocumentsPanel } from "@/components/documents-panel";
 import { useToast } from "@/components/ui/toast";
 
-export default function ProjectDetail() {
-  const { id } = useParams<{ id: string }>();
+export default function Page() { return <Suspense><ProjectDetail /></Suspense>; }
+
+function ProjectDetail() {
+  const id = useSearchParams().get("id") ?? "";
   const { t, money, pct, num, date } = useI18n();
   const scope = useScope();
   const toast = useToast();

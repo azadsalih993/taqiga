@@ -71,3 +71,23 @@ reaches the client. The assistant answers in the language of the question.
 ## Scripts
 
 `npm run dev` · `npm run build` · `npm start` · `npm run lint` · `npm run typecheck` · `npm test` (calculation unit tests)
+
+## Windows desktop app (.exe)
+
+The desktop build is the same app in an Electron window, running in demo mode (data saved on the PC under
+`%APPDATA%\buildmaster-ai`). It doesn't need Supabase.
+
+- **BuildMaster-AI-Setup-x.y.z.exe**: per-user installer (no admin rights). Creates Desktop and Start-menu
+  shortcuts and registers an uninstaller in *Apps & features*.
+- **BuildMaster-AI-Portable-x.y.z.exe**: single file, runs without installing.
+
+AI assistant on desktop: **File → AI settings (OpenAI key)…** opens `config.json`. Put your key in
+`openaiApiKey`, save, then reload the window with **View → Reload**.
+
+Building:
+- On GitHub: Actions → *Build BuildMaster AI (Windows)* → Run workflow → download the artifacts.
+- Locally (Windows, Linux or macOS with NSIS `makensis` on PATH): `npm run dist:win` writes both files to `dist/`.
+  `npm run desktop` builds and opens the app without packaging it.
+
+The installers aren't code-signed, so Windows SmartScreen may show "Windows protected your PC". Click
+**More info → Run anyway**.

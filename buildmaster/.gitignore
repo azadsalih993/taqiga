@@ -5,3 +5,5 @@ out/
 .env
 next-env.d.ts
 *.tsbuildinfo
+dist/
+src/api.__desktop_build__/

@@ -53,7 +53,7 @@ export default function ProjectsPage() {
     <div>
       <PageHeader title={t("nav_projects")} actions={<Button onClick={ed.add} disabled={!companies.length}><Plus size={16} />{t("add")}</Button>} />
       <Card>
-        <DataTable rows={projects} onRowClick={(p) => { scope.set({ companyId: p.company_id, projectId: p.id }); router.push(`/projects/${p.id}`); }}
+        <DataTable rows={projects} onRowClick={(p) => { scope.set({ companyId: p.company_id, projectId: p.id }); router.push(`/projects/view?id=${p.id}`); }}
           columns={[
             { key: "name", label: t("name"), render: (p) => <div><div className="font-medium text-slate-900">{p.name}</div><div className="text-xs text-slate-500">{p.code} · {p.location}</div></div>, value: (p) => p.name },
             { key: "company", label: t("company"), value: (p) => companies.find((c) => c.id === p.company_id)?.name },

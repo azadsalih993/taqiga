@@ -46,7 +46,7 @@ export default function ContractsPage() {
         <Stat label={t("outstanding")} value={money(sum("outstanding"))} tone="red" />
       </div>
       <Card>
-        <DataTable rows={contracts} onRowClick={(c) => router.push(`/contracts/${c.id}`)}
+        <DataTable rows={contracts} onRowClick={(c) => router.push(`/contracts/view?id=${c.id}`)}
           columns={[
             { key: "contract_no", label: t("contractNo"), render: (c) => <span className="font-mono text-xs font-semibold">{c.contract_no}</span>, value: (c) => c.contract_no },
             { key: "contractor", label: t("contractor"), value: (c) => L.contractor.get(c.contractor_id ?? "")?.name },
